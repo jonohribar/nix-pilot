@@ -24,6 +24,9 @@ pub enum ValueKind {
     /// authored control; C2: raw option values never shown as free text).
     /// Each item is (stored value, plain-language label).
     Choice(&'static [(&'static str, &'static str)]),
+    /// A repeat schedule: how often, plus the time of day. Stored as the
+    /// systemd calendar expression the NixOS option expects.
+    Schedule,
 }
 
 /// Product-authored definition of one setting the app is responsible for.
@@ -262,31 +265,16 @@ pub static SPECS: &[Spec] = &[
         "Checks for a new system version on the schedule and switches to it automatically.",
     )
     .with_tags(&["upgrade", "security", "patches", "new version"]),
-    str_spec(
+    schedule_spec(
         "updates",
         "system.autoUpgrade.dates",
         "Update schedule",
-        "When to check for updates.",
-        "The time of day to check and apply updates, in 24-hour time like 02:00. Leave empty for the system's default schedule.",
-        |v| {
-            fn valid(t: &str) -> bool {
-                let mut parts = t.split(':');
-                match (parts.next(), parts.next()) {
-                    (Some(h), Some(m)) => {
-                        h.parse::<u32>().is_ok_and(|x| x < 24)
-                            && m.parse::<u32>().is_ok_and(|x| x < 60)
-                    }
-                    _ => false,
-                }
-            }
-            if v.is_empty() || valid(v) {
-                Ok(())
-            } else {
-                Err("use 24-hour time like 02:00".into())
-            }
-        },
+        "How often, and at what time.",
+        "Updates usually run once a day, at night. Pick a time when the \
+         computer is normally switched on; a missed run happens the next time \
+         it is available.",
     )
-    .with_tags(&["when", "daily", "frequency", "time of day"])
+    .with_tags(&["when", "daily", "weekly", "monthly", "frequency", "time of day"])
     .depends_on("system.autoUpgrade.enable"),
     choice_spec(
         "updates",
@@ -317,9 +305,11 @@ pub static SPECS: &[Spec] = &[
     str_spec(
         "updates",
         "system.autoUpgrade.flake",
-        "System configuration",
-        "Which setup automatic updates follow.",
-        "The source the automatic updater follows. Leave empty to use this computer's standard setup.",
+        "Update source",
+        "Which setup automatic updates rebuild.",
+        "Normally leave this empty: updates rebuild the setup this computer \
+         already runs. Set it only if updates should follow a different setup \
+         stored elsewhere, and you know its address.",
         |v| {
             if v.is_empty() || !v.chars().any(char::is_whitespace) {
                 Ok(())
@@ -399,6 +389,27 @@ pub fn spec(key: &str) -> Option<&'static Spec> {
     SPECS.iter().find(|spec| spec.key == key)
 }
 
+/// A repeat schedule: a frequency dropdown plus a time of day.
+const fn schedule_spec(
+    category: &'static str,
+    key: &'static str,
+    label: &'static str,
+    blurb: &'static str,
+    details: &'static str,
+) -> Spec {
+    Spec {
+        key,
+        label,
+        blurb,
+        details,
+        kind: ValueKind::Schedule,
+        category,
+        tags: &[],
+        depends_on: None,
+        validate: |_| Ok(()),
+    }
+}
+
 /// Validate a value against the setting definition for `key`.
 ///
 /// The returned error is suitable for a plain-language control hint. Unknown
@@ -410,6 +421,14 @@ pub fn validate(key: &str, value: &SettingValue) -> Result<(), String> {
     match (spec.kind, value) {
         (ValueKind::Boolean, SettingValue::Bool(_)) => Ok(()),
         (ValueKind::String, SettingValue::Str(s)) => (spec.validate)(s),
+        (ValueKind::Schedule, SettingValue::Str(s)) => {
+            let (_, time) = parse_schedule(s);
+            if valid_time(&time) {
+                Ok(())
+            } else {
+                Err("use a time like 04:40".into())
+            }
+        }
         (ValueKind::Choice(options), SettingValue::Str(s)) => {
             if s.is_empty() || options.iter().any(|(v, _)| *v == s) {
                 Ok(())
@@ -418,7 +437,7 @@ pub fn validate(key: &str, value: &SettingValue) -> Result<(), String> {
             }
         }
         (ValueKind::Boolean, SettingValue::Str(_)) => Err("expected a true/false value".into()),
-        (ValueKind::String | ValueKind::Choice(_), SettingValue::Bool(_)) => {
+        (ValueKind::String | ValueKind::Choice(_) | ValueKind::Schedule, SettingValue::Bool(_)) => {
             Err("expected a text value".into())
         }
     }
@@ -541,6 +560,56 @@ pub fn value_plain(spec: &Spec, value: &SettingValue) -> String {
     }
 }
 
+/// How often a scheduled update repeats, and the plain label for it.
+pub static SCHEDULE_FREQUENCIES: &[(&str, &str)] = &[
+    ("daily", "Every day"),
+    ("weekly", "Every week"),
+    ("monthly", "Every month"),
+];
+
+/// Is `time` a valid 24-hour `HH:MM`?
+pub fn valid_time(time: &str) -> bool {
+    let mut parts = time.split(':');
+    match (parts.next(), parts.next()) {
+        (Some(h), Some(m)) => {
+            h.parse::<u32>().is_ok_and(|x| x < 24) && m.parse::<u32>().is_ok_and(|x| x < 60)
+        }
+        _ => false,
+    }
+}
+
+/// Split a systemd calendar expression into (frequency, time of day).
+///
+/// The app only writes the three shapes it renders, but a hand-written value
+/// is still read back as sensibly as possible so the controls show something
+/// truthful instead of resetting.
+pub fn parse_schedule(value: &str) -> (String, String) {
+    let trimmed = value.trim();
+    if let Some(rest) = trimmed.strip_prefix("*-*-01 ") {
+        return ("monthly".to_string(), rest.trim().to_string());
+    }
+    // A leading weekday name means weekly ("Mon 04:40").
+    if let Some((head, rest)) = trimmed.split_once(' ') {
+        if head.chars().all(|c| c.is_ascii_alphabetic()) && valid_time(rest.trim()) {
+            return ("weekly".to_string(), rest.trim().to_string());
+        }
+    }
+    let time = if valid_time(trimmed) {
+        trimmed.to_string()
+    } else {
+        String::new()
+    };
+    ("daily".to_string(), time)
+}
+
+/// Build the systemd calendar expression for a frequency and time of day.
+pub fn compose_schedule(frequency: &str, time: &str) -> String {
+    match frequency {
+        "weekly" => format!("Mon {time}"),
+        "monthly" => format!("*-*-01 {time}"),
+        _ => time.to_string(),
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -702,6 +771,39 @@ mod tests {
         // A string value is not a boolean choice.
         m.insert("y".into(), SettingValue::Str("z".into()));
         assert_eq!(stored_bool(&m, "y"), None);
+    }
+
+    #[test]
+    fn schedule_round_trips_through_the_three_frequencies() {
+        assert_eq!(compose_schedule("daily", "04:40"), "04:40");
+        assert_eq!(compose_schedule("weekly", "04:40"), "Mon 04:40");
+        assert_eq!(compose_schedule("monthly", "04:40"), "*-*-01 04:40");
+        for frequency in ["daily", "weekly", "monthly"] {
+            let value = compose_schedule(frequency, "04:40");
+            let (parsed, at) = parse_schedule(&value);
+            assert_eq!(parsed, frequency, "{value}");
+            assert_eq!(at, "04:40", "{value}");
+        }
+    }
+
+    #[test]
+    fn schedule_rejects_a_bad_time() {
+        assert!(validate(
+            "system.autoUpgrade.dates",
+            &SettingValue::Str("04:40".into())
+        )
+        .is_ok());
+        assert!(validate(
+            "system.autoUpgrade.dates",
+            &SettingValue::Str("Mon 04:40".into())
+        )
+        .is_ok());
+        assert!(validate(
+            "system.autoUpgrade.dates",
+            &SettingValue::Str("25:00".into())
+        )
+        .is_err());
+        assert!(validate("system.autoUpgrade.dates", &SettingValue::Str("".into())).is_err());
     }
 
     #[test]

@@ -21,6 +21,11 @@ enum Control {
     Switch(gtk4::Switch),
     /// Product-authored dropdown (settings::ValueKind::Choice).
     Dropdown(gtk4::ComboBoxText),
+    /// Frequency dropdown plus a time-of-day entry (ValueKind::Schedule).
+    Schedule {
+        frequency: gtk4::ComboBoxText,
+        time: gtk4::Entry,
+    },
 }
 
 /// A live-value read result, applied to a card once the read lands.
@@ -44,6 +49,10 @@ impl Clone for Control {
             Control::Entry(e) => Control::Entry(e.clone()),
             Control::Switch(s) => Control::Switch(s.clone()),
             Control::Dropdown(c) => Control::Dropdown(c.clone()),
+            Control::Schedule { frequency, time } => Control::Schedule {
+                frequency: frequency.clone(),
+                time: time.clone(),
+            },
         }
     }
 }
@@ -158,6 +167,23 @@ impl SettingCard {
                 control_row.append(&combo);
                 Control::Dropdown(combo)
             }
+            ValueKind::Schedule => {
+                let frequency = gtk4::ComboBoxText::new();
+                for (value, plain) in settings::SCHEDULE_FREQUENCIES {
+                    frequency.append(Some(value), plain);
+                }
+                frequency.set_active_id(Some("daily"));
+                frequency.set_sensitive(false);
+                control_row.append(&frequency);
+                let time = gtk4::Entry::new();
+                time.set_placeholder_text(Some("04:40"));
+                time.set_width_chars(6);
+                time.set_max_width_chars(6);
+                time.set_sensitive(false);
+                time.set_tooltip_text(Some("Time of day, 24-hour, like 04:40"));
+                control_row.append(&time);
+                Control::Schedule { frequency, time }
+            }
             ValueKind::String => {
                 let entry = gtk4::Entry::new();
                 entry.set_placeholder_text(Some("(empty = use the system default)"));
@@ -244,6 +270,10 @@ impl SettingCard {
             Control::Entry(e) => e.set_sensitive(sensitive),
             Control::Switch(s) => s.set_sensitive(sensitive),
             Control::Dropdown(c) => c.set_sensitive(sensitive),
+            Control::Schedule { frequency, time } => {
+                frequency.set_sensitive(sensitive);
+                time.set_sensitive(sensitive);
+            }
         }
     }
 
@@ -307,6 +337,11 @@ impl SettingCard {
                         Control::Entry(entry) => entry.set_text(&raw),
                         Control::Dropdown(combo) => {
                             let _ = combo.set_active_id(Some(raw.as_str()));
+                        }
+                        Control::Schedule { frequency, time } => {
+                            let (freq, at) = settings::parse_schedule(&raw);
+                            let _ = frequency.set_active_id(Some(freq.as_str()));
+                            time.set_text(&at);
                         }
                         Control::Switch(_) => {}
                     }
@@ -434,6 +469,49 @@ impl SettingCard {
                     glib::Propagation::Proceed
                 });
             }
+            Control::Schedule { frequency, time } => {
+                let stored = match desired.borrow().settings.get(key).cloned() {
+                    Some(SettingValue::Str(s)) => Some(s),
+                    _ => None,
+                };
+                if let Some(s) = stored {
+                    let (freq, at) = settings::parse_schedule(&s);
+                    let _ = frequency.set_active_id(Some(freq.as_str()));
+                    time.set_text(&at);
+                    self.reset.set_sensitive(true);
+                }
+                let syncing = self.syncing.clone();
+                let reset = self.reset.clone();
+                let desired = desired.clone();
+                let save = save.clone();
+                let frequency_c = frequency.clone();
+                let time_c = time.clone();
+                let store = move || {
+                    if syncing.get() {
+                        return;
+                    }
+                    let freq = frequency_c
+                        .active_id()
+                        .map(|g| g.to_string())
+                        .unwrap_or_else(|| "daily".to_string());
+                    let at = time_c.text().to_string();
+                    if settings::valid_time(&at) {
+                        let value = settings::compose_schedule(&freq, &at);
+                        desired
+                            .borrow_mut()
+                            .settings
+                            .insert(key.to_string(), SettingValue::Str(value));
+                        reset.set_sensitive(true);
+                    } else {
+                        desired.borrow_mut().settings.remove(key);
+                        reset.set_sensitive(false);
+                    }
+                    save();
+                };
+                let store_for_freq = store.clone();
+                frequency.connect_changed(move |_| store_for_freq());
+                time.connect_changed(move |_| store());
+            }
             Control::Dropdown(combo) => {
                 if let Some(SettingValue::Str(s)) = desired.borrow().settings.get(key).cloned() {
                     combo.set_active_id(Some(&s));
@@ -523,14 +601,24 @@ fn restore_live(control: &Control, value: RestoredValue) {
         (Control::Dropdown(combo), RestoredValue::Str(_)) => {
             combo.set_active(Some(0));
         }
+        (Control::Schedule { frequency, time }, RestoredValue::Str(s)) => {
+            let (freq, at) = settings::parse_schedule(&s);
+            let _ = frequency.set_active_id(Some(freq.as_str()));
+            time.set_text(&at);
+        }
         (Control::Entry(entry), RestoredValue::Str(s)) => {
             entry.set_text(&s);
         }
         // Mismatched pairs are programmer errors; they should not occur.
+        (Control::Schedule { frequency, time }, RestoredValue::Bool(_)) => {
+            let _ = frequency.set_active_id(Some("daily"));
+            time.set_text("");
+        }
         (Control::Switch(_), RestoredValue::Str(_)) => {
             unreachable!("Switch control passed Str restore value");
         }
         (Control::Dropdown(_) | Control::Entry(_), RestoredValue::Bool(_)) => {
+            // Not reachable for these controls; nothing to restore.
             unreachable!("Non-switch control passed Bool restore value");
         }
     }
