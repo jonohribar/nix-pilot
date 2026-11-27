@@ -228,7 +228,7 @@ fn render_state(
                 kind,
                 root.path.display()
             ));
-            snippet.set_text(&setup::snippet_for(root.kind));
+            snippet.set_text(&setup::snippet_for(root));
             snippet_section.set_visible(true);
             recheck_btn.set_visible(false);
         }
