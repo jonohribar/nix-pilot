@@ -2,7 +2,7 @@
 //! system configuration using `nix-instantiate --eval --strict` and parse the
 //! result into a small typed enum. Never writes, never edits, never builds.
 
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use crate::config_source;
 
@@ -31,6 +31,8 @@ pub enum ConfigValueError {
     NoNixInstantiate,
     /// The nix-instantiate evaluation failed.
     EvalFailed(String),
+    /// The evaluation did not finish in time (a cold flake can be slow).
+    EvalTimedOut,
     /// The evaluated option does not exist in this NixOS/nixpkgs — removed
     /// or renamed since the setting was authored (currency, settings-schema).
     NoSuchOption(String),
@@ -38,8 +40,38 @@ pub enum ConfigValueError {
     InvalidOptionPath(String),
 }
 
+impl std::fmt::Display for ConfigValueError {
+    /// Plain-language reasons, short enough to show on a settings card.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoLiveConfig => f.write_str("no NixOS configuration was found"),
+            Self::NoNixInstantiate => f.write_str("the Nix evaluator is not available"),
+            Self::EvalFailed(detail) => write!(
+                f,
+                "the configuration did not evaluate ({})",
+                first_line(detail)
+            ),
+            Self::EvalTimedOut => f.write_str("the configuration took too long to evaluate"),
+            Self::NoSuchOption(_) => f.write_str("this option does not exist in your nixpkgs"),
+            Self::InvalidOptionPath(_) => f.write_str("invalid option name"),
+        }
+    }
+}
+
+/// The first non-empty line of evaluator output, for a one-line message.
+fn first_line(text: &str) -> String {
+    text.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("no detail")
+        .to_string()
+}
+
 /// Sentinel returned by the read expression for an unset open-config subkey.
 const UNSET: &str = "__nix_pilot_config_unset__";
+
+/// How long one option read may take before it is treated as failed.
+const EVAL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 
 /// The read-only expression for `option_path`, plus whether the path is the
 /// open `nixpkgs.config.*` attrset.
@@ -195,20 +227,30 @@ pub fn read_config_value(option_path: &str) -> Result<ConfigValue, ConfigValueEr
     let (expr, under_nixpkgs_config) =
         build_read_expr(option_path, &config_path, flake_root.as_deref());
 
-    // Run nix-instantiate --eval --strict
-    let output = Command::new(&nix_instantiate)
-        .args(["--eval", "--strict", "--expr", &expr])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|e| ConfigValueError::EvalFailed(e.to_string()))?;
+    // Bounded: a cold flake evaluation can take a minute or more, and a hung
+    // eval must not pin a worker forever.
+    let started = std::time::Instant::now();
+    let mut command = Command::new(&nix_instantiate);
+    command.args(["--eval", "--strict", "--expr", &expr]);
+    let output = match crate::process::run(&mut command, EVAL_TIMEOUT) {
+        Ok(output) => output,
+        Err(crate::process::Error::Timeout) => {
+            log::warn!(
+                "reading {option_path} timed out after {}s",
+                EVAL_TIMEOUT.as_secs()
+            );
+            return Err(ConfigValueError::EvalTimedOut);
+        }
+        Err(error) => return Err(ConfigValueError::EvalFailed(error.to_string())),
+    };
+    // Surfaces slow reads (a cold flake) so a lagging card has a cause.
+    log::debug!("read {option_path} in {} ms", started.elapsed().as_millis());
 
     if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-        return Err(classify_eval_failure(&stderr));
+        return Err(classify_eval_failure(&output.stderr));
     }
 
-    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    let stdout = output.stdout;
     if under_nixpkgs_config && stdout.trim() == format!("\"{UNSET}\"") {
         return Ok(ConfigValue::Unset);
     }
@@ -402,6 +444,7 @@ mod tests {
                 Err(ConfigValueError::NoLiveConfig)
                 | Err(ConfigValueError::NoNixInstantiate)
                 | Err(ConfigValueError::EvalFailed(_))
+                | Err(ConfigValueError::EvalTimedOut)
                 | Err(ConfigValueError::NoSuchOption(_))
                 | Ok(_) => {} // all acceptable
             }

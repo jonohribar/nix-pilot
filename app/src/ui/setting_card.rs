@@ -27,6 +27,9 @@ enum Control {
 enum LiveValue {
     Bool(bool),
     Str(String),
+    /// The read failed (bad config, no evaluator, timeout). Carries the reason
+    /// so the card can say so instead of showing a confident default.
+    Failed(String),
 }
 
 /// A restored live value used when resetting a card to its system default.
@@ -65,6 +68,8 @@ pub struct SettingCard {
     reset: gtk4::Button,
     /// Dim "(reading the system value…)" note shown until the live read lands.
     reading: gtk4::Label,
+    /// Visible while a live read is in flight, so a slow or stuck read shows.
+    spinner: gtk4::Spinner,
     /// Whether the card is still awaiting its live value (control insensitive).
     loading: Rc<Cell<bool>>,
 }
@@ -157,10 +162,16 @@ impl SettingCard {
         control_row.append(&reset);
         card.append(&control_row);
 
+        let reading_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        let spinner = gtk4::Spinner::new();
+        spinner.set_valign(gtk4::Align::Center);
+        spinner.start();
+        reading_row.append(&spinner);
         let reading = gtk4::Label::new(Some("(reading the system value…)"));
         reading.add_css_class("dim-label");
         reading.set_xalign(0.0);
-        card.append(&reading);
+        reading_row.append(&reading);
+        card.append(&reading_row);
 
         SettingCard {
             card,
@@ -172,21 +183,27 @@ impl SettingCard {
             syncing: Rc::new(Cell::new(false)),
             reset,
             reading,
+            spinner,
             loading: Rc::new(Cell::new(true)),
         }
     }
 
-    /// Release the reading state now that the live value is known (or that no
-    /// live value is available): enable the control and drop the note, once.
-    fn set_loaded(&self) {
+    /// Stop waiting on the read and let the user act, once.
+    fn release_control(&self) {
         if !self.loading.replace(false) {
             return;
         }
+        self.spinner.stop();
         match &self.control {
             Control::Entry(e) => e.set_sensitive(true),
             Control::Switch(s) => s.set_sensitive(true),
             Control::Dropdown(c) => c.set_sensitive(true),
         }
+    }
+
+    /// Release the control and drop the reading note: the live value is known.
+    fn set_loaded(&self) {
+        self.release_control();
         self.reading.set_visible(false);
     }
 
@@ -233,6 +250,19 @@ impl SettingCard {
                     }
                     self.syncing.set(false);
                 }
+            }
+            LiveValue::Failed(reason) => {
+                // Never show a guessed value as if it were the system's: say
+                // the read failed and leave the control usable.
+                if let Some(status_label) = &self.status {
+                    status_label.set_text("—");
+                }
+                self.reading
+                    .set_text(&format!("Could not read the system value: {reason}"));
+                self.reading.add_css_class("warning");
+                // Keep the note visible; only the wait is over.
+                self.release_control();
+                return;
             }
         }
         self.set_loaded();
@@ -432,10 +462,10 @@ fn restore_live(control: &Control, value: RestoredValue) {
 /// when config values cannot be read; non-blocking on the main context.
 pub fn refresh_live_values(cards: &[SettingCard], desired: &Rc<RefCell<DesiredDoc>>) {
     if !crate::config_value::is_available() {
-        // No live value can ever arrive (non-NixOS): release every card's
-        // reading state so controls are usable with their placeholder.
+        // No live value can ever arrive (non-NixOS): say so once, and keep the
+        // controls usable.
         for card in cards {
-            card.set_loaded();
+            card.apply_live(desired, LiveValue::Failed("no live configuration".into()));
         }
         return;
     }
@@ -444,21 +474,24 @@ pub fn refresh_live_values(cards: &[SettingCard], desired: &Rc<RefCell<DesiredDo
     let specs: Vec<(&'static str, bool)> = cards.iter().map(|c| (c.key, c.is_boolean())).collect();
     std::thread::spawn(move || {
         for (key, is_boolean) in specs {
-            let result = read_config_value(key);
-            let live = if is_boolean {
-                LiveValue::Bool(match result {
-                    Ok(ConfigValue::Bool(b)) => b,
-                    // An unset nixpkgs.config.* subkey means the default (off).
-                    _ => false,
-                })
-            } else {
-                LiveValue::Str(match result {
-                    Ok(ConfigValue::Str(s)) => s,
-                    Ok(ConfigValue::Unparsed(u)) => u,
-                    _ => String::new(),
-                })
+            let live = match read_config_value(key) {
+                Ok(ConfigValue::Bool(b)) => LiveValue::Bool(b),
+                Ok(ConfigValue::Str(s)) => LiveValue::Str(s),
+                Ok(ConfigValue::Unparsed(u)) => LiveValue::Str(u),
+                // An unset open-config subkey is the system default, not a miss.
+                Ok(ConfigValue::Unset) if is_boolean => LiveValue::Bool(false),
+                Ok(ConfigValue::Unset) => LiveValue::Str(String::new()),
+                // Report the reason rather than a guessed default, so a broken
+                // config never reads as "off".
+                Err(error) => {
+                    log::warn!("could not read {key}: {error}");
+                    LiveValue::Failed(error.to_string())
+                }
             };
-            let _ = tx.send((key.to_string(), live));
+            if tx.send((key.to_string(), live)).is_err() {
+                // The page went away; stop the reads (and the bottleneck).
+                break;
+            }
         }
         // Drop tx so the main-loop poll sees Disconnected when done.
         drop(tx);
