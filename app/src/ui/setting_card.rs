@@ -72,6 +72,12 @@ pub struct SettingCard {
     reading: gtk4::Label,
     /// Visible while a live read is in flight, so a slow or stuck read shows.
     spinner: gtk4::Spinner,
+    /// Another setting this one only applies under, when that is a switch.
+    depends_on: Option<&'static str>,
+    /// "Only applies when ... is on", shown while the dependency is off.
+    depends_note: gtk4::Label,
+    /// Whether this card's dependency is currently satisfied.
+    dependency_met: Rc<Cell<bool>>,
     /// Whether the card is still awaiting its live value (control insensitive).
     loading: Rc<Cell<bool>>,
 }
@@ -175,6 +181,13 @@ impl SettingCard {
         reading_row.append(&reading);
         card.append(&reading_row);
 
+        let depends_note = gtk4::Label::new(None);
+        depends_note.add_css_class("dim-label");
+        depends_note.set_xalign(0.0);
+        depends_note.set_wrap(true);
+        depends_note.set_visible(false);
+        card.append(&depends_note);
+
         let choices = match spec.kind {
             ValueKind::Choice(options) => options,
             _ => &[],
@@ -192,7 +205,45 @@ impl SettingCard {
             reset,
             reading,
             spinner,
+            depends_on: spec.depends_on,
+            depends_note,
+            dependency_met: Rc::new(Cell::new(true)),
             loading: Rc::new(Cell::new(true)),
+        }
+    }
+
+    /// The setting this card only applies under, when it has one.
+    pub fn dependency(&self) -> Option<&'static str> {
+        self.depends_on
+    }
+
+    /// The value this card effectively holds, for a boolean enabler: the
+    /// stored choice wins, otherwise the live system value.
+    fn effective_bool(&self, desired: &Rc<RefCell<DesiredDoc>>) -> Option<bool> {
+        settings::stored_bool(&desired.borrow().settings, self.key).or(self.live_bool.get())
+    }
+
+    /// Enable or grey this card according to its dependency.
+    pub fn set_dependency_met(&self, met: bool, enabler_label: &str) {
+        self.dependency_met.set(met);
+        self.depends_note.set_visible(!met);
+        self.depends_note
+            .set_text(&format!("Only applies when {enabler_label} is on."));
+        if met {
+            if !self.loading.get() {
+                self.set_control_sensitive(true);
+            }
+        } else {
+            self.set_control_sensitive(false);
+            self.reset.set_sensitive(false);
+        }
+    }
+
+    fn set_control_sensitive(&self, sensitive: bool) {
+        match &self.control {
+            Control::Entry(e) => e.set_sensitive(sensitive),
+            Control::Switch(s) => s.set_sensitive(sensitive),
+            Control::Dropdown(c) => c.set_sensitive(sensitive),
         }
     }
 
@@ -202,11 +253,7 @@ impl SettingCard {
             return;
         }
         self.spinner.stop();
-        match &self.control {
-            Control::Entry(e) => e.set_sensitive(true),
-            Control::Switch(s) => s.set_sensitive(true),
-            Control::Dropdown(c) => c.set_sensitive(true),
-        }
+        self.set_control_sensitive(self.dependency_met.get());
     }
 
     /// Release the control and drop the reading note: the live value is known.
@@ -509,10 +556,14 @@ pub fn refresh_live_values(cards: &[SettingCard], desired: &Rc<RefCell<DesiredDo
             let live = match read_config_value(key) {
                 Ok(ConfigValue::Bool(b)) => LiveValue::Bool(b),
                 Ok(ConfigValue::Str(s)) => LiveValue::Str(s),
-                Ok(ConfigValue::Unparsed(u)) => LiveValue::Str(u),
+                // "null" means "not set"; it must never be preselected as text.
+                Ok(ConfigValue::Null) if is_boolean => LiveValue::Bool(false),
+                Ok(ConfigValue::Null) => LiveValue::Str(String::new()),
                 // An unset open-config subkey is the system default, not a miss.
                 Ok(ConfigValue::Unset) if is_boolean => LiveValue::Bool(false),
                 Ok(ConfigValue::Unset) => LiveValue::Str(String::new()),
+                // Attrsets, lists and functions cannot be edited as text.
+                Ok(ConfigValue::Unparsed(raw)) => LiveValue::Failed(format!("it holds {raw}")),
                 // Report the reason rather than a guessed default, so a broken
                 // config never reads as "off".
                 Err(error) => {
@@ -545,4 +596,25 @@ pub fn refresh_live_values(cards: &[SettingCard], desired: &Rc<RefCell<DesiredDo
         }
         glib::ControlFlow::Continue
     });
+}
+
+/// Grey out every card whose enabler is off, and say why.
+///
+/// Called when the values load and after any save, so a toggle updates its
+/// dependants immediately.
+pub fn apply_dependencies(cards: &[SettingCard], desired: &Rc<RefCell<DesiredDoc>>) {
+    for card in cards {
+        let Some(enabler) = card.dependency() else {
+            continue;
+        };
+        let met = cards
+            .iter()
+            .find(|other| other.key == enabler)
+            .and_then(|other| other.effective_bool(desired))
+            .unwrap_or(false);
+        let label = settings::spec(enabler)
+            .map(|spec| spec.label)
+            .unwrap_or(enabler);
+        card.set_dependency_met(met, label);
+    }
 }

@@ -772,9 +772,18 @@ impl UpdatesPage {
     ) {
         // Automatic upkeep cards: unified controls, wired like the Settings
         // page (mirror-reality preselection, always-visible Reset, validation).
+        // A toggle also re-applies the dependency greying on save.
+        let auto_cards = Rc::new(self.auto_cards.clone());
+        let desired_for_deps = desired.clone();
+        let save_outer = save.clone();
+        let save: Rc<dyn Fn()> = Rc::new(move || {
+            save_outer();
+            setting_card::apply_dependencies(&auto_cards, &desired_for_deps);
+        });
         for card in &self.auto_cards {
             card.wire(desired, save.clone());
         }
+        setting_card::apply_dependencies(&self.auto_cards, desired);
 
         // Storage upkeep: the run-now actions route through the sanctioned
         // helper, so they are enabled only when activation is (module+flag).

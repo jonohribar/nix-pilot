@@ -14,7 +14,7 @@ use crate::config_source::ConfigRoot;
 use crate::desired_state::{AccountProfile, DesiredDoc};
 use crate::settings;
 use crate::setup;
-use crate::ui::setting_card::{refresh_live_values, SettingCard};
+use crate::ui::setting_card::{apply_dependencies, refresh_live_values, SettingCard};
 
 /// Settings surface containing the profile, category navigation, and controls.
 pub struct SettingsPage {
@@ -302,9 +302,19 @@ impl SettingsPage {
     /// Invalid setting values remain out of desired state and are marked on
     /// their controls. Account and SSH-key edits are wired here as well.
     pub fn wire(&self, desired: &Rc<RefCell<DesiredDoc>>, save: Rc<dyn Fn()>) {
+        // A toggle must grey or ungrey its dependants straight away, so every
+        // save also re-applies the dependency state.
+        let cards = Rc::new(self.cards.clone());
+        let desired_for_deps = desired.clone();
+        let save_outer = save.clone();
+        let save: Rc<dyn Fn()> = Rc::new(move || {
+            save_outer();
+            apply_dependencies(&cards, &desired_for_deps);
+        });
         for card in &self.cards {
             card.wire(desired, save.clone());
         }
+        apply_dependencies(&self.cards, desired);
 
         // SSH authorized keys: debounced save of the multi-line editor.
         let account = self.account.clone();

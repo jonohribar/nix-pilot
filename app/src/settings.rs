@@ -48,10 +48,19 @@ pub struct Spec {
     /// Consumer search aliases for the global search: words a user might
     /// type instead of the label ("wifi" for Network connections).
     pub tags: &'static [&'static str],
+    /// Another setting this one only applies under, when that is a boolean
+    /// switch ("enable" gates its schedule, action and delay).
+    pub depends_on: Option<&'static str>,
     validate: fn(&str) -> Result<(), String>,
 }
 
 impl Spec {
+    /// Mark this setting as applying only while `key` (a boolean) is on.
+    pub const fn depends_on(mut self, key: &'static str) -> Spec {
+        self.depends_on = Some(key);
+        self
+    }
+
     /// Attach consumer search aliases (see [`Spec::tags`]); const so it works
     /// in the static SPECS table.
     pub const fn with_tags(mut self, tags: &'static [&'static str]) -> Spec {
@@ -77,6 +86,7 @@ const fn str_spec(
         kind: ValueKind::String,
         category,
         tags: &[],
+        depends_on: None,
         validate,
     }
 }
@@ -276,7 +286,8 @@ pub static SPECS: &[Spec] = &[
             }
         },
     )
-    .with_tags(&["when", "daily", "frequency", "time of day"]),
+    .with_tags(&["when", "daily", "frequency", "time of day"])
+    .depends_on("system.autoUpgrade.enable"),
     choice_spec(
         "updates",
         "system.autoUpgrade.randomizedDelaySec",
@@ -288,7 +299,8 @@ pub static SPECS: &[Spec] = &[
             ("1800", "Within about 30 minutes"),
         ],
     )
-    .with_tags(&["random", "spread out", "stagger"]),
+    .with_tags(&["random", "spread out", "stagger"])
+    .depends_on("system.autoUpgrade.enable"),
     choice_spec(
         "updates",
         "system.autoUpgrade.operation",
@@ -300,7 +312,8 @@ pub static SPECS: &[Spec] = &[
             ("boot", "Apply at the next restart"),
         ],
     )
-    .with_tags(&["switch", "restart", "apply"]),
+    .with_tags(&["switch", "restart", "apply"])
+    .depends_on("system.autoUpgrade.enable"),
     str_spec(
         "updates",
         "system.autoUpgrade.flake",
@@ -315,7 +328,8 @@ pub static SPECS: &[Spec] = &[
             }
         },
     )
-    .with_tags(&["flake", "configuration", "description"]),
+    .with_tags(&["flake", "configuration", "description"])
+    .depends_on("system.autoUpgrade.enable"),
 ];
 
 /// The settings categories shown as the two-column router: (label, summary,
@@ -350,6 +364,7 @@ const fn bool_spec(
         kind: ValueKind::Boolean,
         category,
         tags: &[],
+        depends_on: None,
         validate: |_| Ok(()),
     }
 }
@@ -372,10 +387,16 @@ const fn choice_spec(
         kind: ValueKind::Choice(options),
         category,
         tags: &[],
+        depends_on: None,
         // Choice values are validated centrally against the kind's options
         // (the fn-pointer field cannot capture `options`).
         validate: |_| Ok(()),
     }
+}
+
+/// The spec for `key`, when the app owns that setting.
+pub fn spec(key: &str) -> Option<&'static Spec> {
+    SPECS.iter().find(|spec| spec.key == key)
 }
 
 /// Validate a value against the setting definition for `key`.

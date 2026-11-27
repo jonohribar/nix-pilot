@@ -20,6 +20,8 @@ pub enum ConfigValue {
     /// applies. Distinct from a missing/removed typed option, which is a
     /// `NoSuchOption` error.
     Unset,
+    /// The value is `null`, which for most options means "not set".
+    Null,
 }
 
 /// Error when reading a config value.
@@ -134,7 +136,7 @@ pub fn parse_nix_value(output: &str) -> ConfigValue {
 
     // Null
     if trimmed == "null" {
-        return ConfigValue::Unparsed("null".to_string());
+        return ConfigValue::Null;
     }
 
     // Quoted string: "..." with Nix escapes
@@ -344,10 +346,7 @@ mod tests {
 
     #[test]
     fn parse_null() {
-        assert_eq!(
-            parse_nix_value("null"),
-            ConfigValue::Unparsed("null".to_string())
-        );
+        assert_eq!(parse_nix_value("null"), ConfigValue::Null);
     }
 
     #[test]
@@ -467,6 +466,7 @@ mod tests {
                 println!("time.timeZone = {}", s);
             }
             ConfigValue::Bool(_) => panic!("time.timeZone should be a string, not boolean"),
+            ConfigValue::Null => panic!("time.timeZone should be a string, got null"),
             ConfigValue::Unparsed(u) => {
                 panic!("time.timeZone should parse as string, got unparsed: {}", u)
             }
@@ -494,6 +494,7 @@ mod tests {
                 Ok(ConfigValue::Str(s)) => println!("{}: Str({})", key, s),
                 Ok(ConfigValue::Bool(b)) => println!("{}: Bool({})", key, b),
                 Ok(ConfigValue::Unparsed(u)) => println!("{}: Unparsed({})", key, u),
+                Ok(ConfigValue::Null) => println!("{}: Null (not set)", key),
                 Ok(ConfigValue::Unset) => println!("{}: Unset (system default)", key),
                 Err(e) => println!("{}: Error({:?})", key, e),
             }
