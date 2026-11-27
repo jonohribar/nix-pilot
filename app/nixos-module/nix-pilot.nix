@@ -76,14 +76,29 @@ let
     '';
   };
 
-  apply-action = pkgs.stdenv.mkDerivation {
-    name = "nix-pilot-polkit-action";
-    src = ./.; # carries org.nix-pilot.apply.policy
-    installPhase = ''
-      mkdir -p "$out/share/polkit-1/actions"
-      cp org.nix-pilot.apply.policy "$out/share/polkit-1/actions/"
-    '';
-  };
+  # The policy is embedded rather than read from a sibling file: the app copies
+  # this module into the user's config on its own, so anything it referenced
+  # from this directory would be missing there.
+  apply-action = pkgs.writeTextDir "share/polkit-1/actions/org.nix-pilot.apply.policy" ''
+    <?xml version="1.0" encoding="UTF-8"?>
+    <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+    <policyconfig>
+      <action id="org.nix-pilot.apply">
+        <vendor>nix-pilot</vendor>
+        <vendor_url>https://github.com/nix-pilot</vendor_url>
+        <message>An authentication is required to apply a nix-pilot system change.</message>
+        <message xml:lang="en">An authentication is required to apply a nix-pilot system change.</message>
+        <icon_name>software-install</icon_name>
+        <defaults>
+          <allow_any>no</allow_any>
+          <allow_inactive>no</allow_inactive>
+          <allow_active>auth_admin_keep</allow_active>
+        </defaults>
+        <annotate key="org.freedesktop.policykit.exec.path">/run/current-system/sw/bin/nix-pilot-apply</annotate>
+        <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
+      </action>
+    </policyconfig>
+  '';
 
   appBinaries = [ nix-pilot-apply apply-action ];
 in
