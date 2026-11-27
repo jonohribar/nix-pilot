@@ -85,17 +85,59 @@ pub fn cleanup(action: CleanupAction, timeout: Duration) -> CleanupResult {
     }
 }
 
-/// Read the Nix store size without privilege; return `None` on failure.
-pub fn store_usage_bytes() -> Option<u64> {
+/// How much the package store holds, and how the figure was obtained.
+pub struct StoreUsage {
+    pub bytes: u64,
+    /// `du` measured the disk; otherwise the total is summed from Nix's own
+    /// recorded package sizes, which runs slightly high.
+    pub exact: bool,
+}
+
+/// Read the Nix store size without privilege; `None` when both routes fail.
+///
+/// `du` walks every file, which takes minutes on a large store, so it is given
+/// a short budget and the Nix metadata total is the fallback.
+pub fn store_usage() -> Option<StoreUsage> {
+    if let Some(bytes) = du_store_bytes(Duration::from_secs(25)) {
+        return Some(StoreUsage { bytes, exact: true });
+    }
+    recorded_store_bytes().map(|bytes| StoreUsage {
+        bytes,
+        exact: false,
+    })
+}
+
+fn du_store_bytes(budget: Duration) -> Option<u64> {
+    let output = process::run(Command::new("du").args(["-s", "-b", "/nix/store"]), budget).ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    output.stdout.split_whitespace().next()?.parse().ok()
+}
+
+/// Sum the sizes Nix records for every store path (fast; no filesystem walk).
+fn recorded_store_bytes() -> Option<u64> {
     let output = process::run(
-        Command::new("du").args(["-s", "-b", "/nix/store"]),
-        Duration::from_secs(30),
+        Command::new("nix").args([
+            "--extra-experimental-features",
+            "nix-command",
+            "path-info",
+            "--all",
+            "--json",
+        ]),
+        Duration::from_secs(120),
     )
     .ok()?;
     if !output.status.success() {
         return None;
     }
-    output.stdout.split_whitespace().next()?.parse().ok()
+    let paths: serde_json::Value = serde_json::from_str(&output.stdout).ok()?;
+    let total: u64 = paths
+        .as_array()?
+        .iter()
+        .filter_map(|path| path.get("narSize").and_then(serde_json::Value::as_u64))
+        .sum();
+    (total > 0).then_some(total)
 }
 
 /// Format a byte count in a short human unit (B, KiB, MiB, or GiB).

@@ -10,6 +10,7 @@ use gtk4::prelude::*;
 use crate::desired_state::{DesiredDoc, PackageIntent, PackageScope};
 use crate::model::PackageNames;
 use crate::system::{activation, build, generation, storage};
+use crate::ui::busy;
 use crate::ui::setting_card;
 use crate::updates::{self, TxEvent, TxStep};
 
@@ -66,7 +67,7 @@ pub struct UpdatesPage {
     /// Root widget for the Updates surface.
     pub page: gtk4::Box,
     step_label: gtk4::Label,
-    step_spinner: gtk4::Spinner,
+    busy: busy::BusyIndicator,
     step: Rc<RefCell<TxStep>>,
     prepared_doc: Rc<RefCell<Option<DesiredDoc>>>,
     /// Set-and-forget upkeep cards (category "updates"), rendered with the
@@ -97,7 +98,7 @@ pub struct UpdatesPage {
 struct TxUi {
     step: Rc<RefCell<TxStep>>,
     step_label: gtk4::Label,
-    step_spinner: gtk4::Spinner,
+    busy: busy::BusyIndicator,
     results_label: gtk4::Label,
     results_list: gtk4::ListBox,
     build_btn: gtk4::Button,
@@ -120,17 +121,16 @@ impl TxUi {
         self.primary_btn.set_sensitive(view.primary_enabled);
         self.primary_btn.set_tooltip_text(view.primary_tooltip);
 
-        // Show the spinner during active phases (Explaining, Applying, RollingBack).
+        // Show the busy indicator during active phases (Explaining, Applying,
+        // RollingBack) so a multi-minute build never looks idle.
         let is_busy = matches!(
             step,
             TxStep::Explaining | TxStep::Applying | TxStep::RollingBack
         );
         if is_busy {
-            self.step_spinner.start();
-            self.step_spinner.set_visible(true);
+            self.busy.start(step.label());
         } else {
-            self.step_spinner.stop();
-            self.step_spinner.set_visible(false);
+            self.busy.stop();
         }
     }
 }
@@ -422,15 +422,14 @@ impl UpdatesPage {
         step_label.set_xalign(0.0);
         step_label.add_css_class("dim-label");
 
-        // Spinner shown during active phases (checking, applying, rolling back).
-        let step_spinner = gtk4::Spinner::new();
-        step_spinner.set_visible(false);
-        step_spinner.set_size_request(16, 16);
+        // Shown during active phases (checking, applying, rolling back), with
+        // elapsed seconds so a long or stuck build is visible.
+        let busy = busy::BusyIndicator::new();
 
         let step_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         step_row.set_halign(gtk4::Align::Start);
         step_row.append(&step_label);
-        step_row.append(&step_spinner);
+        step_row.append(busy.widget());
         page.append(&step_row);
 
         // Automatic upkeep (set-and-forget defaults; category "updates").
@@ -532,8 +531,13 @@ impl UpdatesPage {
         let queue_list = gtk4::ListBox::new();
         page.append(&queue_list);
 
+        // Wraps: this shows build errors and command output. Without wrapping a
+        // long line widens the window and pushes the buttons off screen.
         let results_label = gtk4::Label::new(None);
         results_label.set_xalign(0.0);
+        results_label.set_wrap(true);
+        results_label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+        results_label.set_selectable(true);
         results_label.add_css_class("dim-label");
         page.append(&results_label);
 
@@ -554,13 +558,19 @@ impl UpdatesPage {
         config_expander.set_vexpand(false);
         let config_view = gtk4::Label::new(None);
         config_view.set_xalign(0.0);
-        config_view.set_wrap(false);
+        // Wrapped and scrolled: generated config lines are long, and they must
+        // never widen the window.
+        config_view.set_wrap(true);
+        config_view.set_wrap_mode(gtk4::pango::WrapMode::Char);
+        config_view.set_selectable(true);
         config_view.add_css_class("monospace");
         config_view.add_css_class("dim-label");
         let config_scroll = gtk4::ScrolledWindow::builder()
             .child(&config_view)
             .min_content_height(120)
+            .max_content_height(280)
             .propagate_natural_height(true)
+            .hscrollbar_policy(gtk4::PolicyType::Never)
             .build();
         config_expander.set_child(Some(&config_scroll));
         page.append(&config_expander);
@@ -598,7 +608,7 @@ impl UpdatesPage {
         UpdatesPage {
             page,
             step_label,
-            step_spinner,
+            busy,
             step,
             prepared_doc: Rc::new(RefCell::new(None)),
             auto_cards,
@@ -625,7 +635,7 @@ impl UpdatesPage {
         TxUi {
             step: self.step.clone(),
             step_label: self.step_label.clone(),
-            step_spinner: self.step_spinner.clone(),
+            busy: self.busy.clone(),
             results_label: self.results_label.clone(),
             results_list: self.results_list.clone(),
             build_btn: self.build_btn.clone(),
@@ -641,10 +651,15 @@ impl UpdatesPage {
         let label = self.storage_usage.clone();
         crate::ui::async_task::run_on_main(
             std::time::Duration::from_millis(100),
-            move || match storage::store_usage_bytes() {
-                Some(bytes) => format!(
+            move || match storage::store_usage() {
+                Some(usage) if usage.exact => format!(
                     "The package store holds {} on this computer.",
-                    storage::human_bytes(bytes)
+                    storage::human_bytes(usage.bytes)
+                ),
+                // Summed from Nix's own records, which runs a little high.
+                Some(usage) => format!(
+                    "The package store holds about {} on this computer.",
+                    storage::human_bytes(usage.bytes)
                 ),
                 None => "Could not read the store size on this computer.".to_string(),
             },
