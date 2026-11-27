@@ -12,12 +12,15 @@ use gtk4::prelude::*;
 use crate::desired_state::{DesiredDoc, PackageScope};
 use crate::model::PackageNames;
 use crate::settings;
+use crate::system::release;
 
 /// Readable summary of selected packages and settings with removal actions.
 pub struct YourSystemPage {
     /// Root widget for the Your System surface.
     pub page: gtk4::Box,
     list: gtk4::ListBox,
+    /// Which NixOS release runs here, with any apps pinned to unstable.
+    release: gtk4::Label,
     account: String,
     package_names: Rc<PackageNames>,
 }
@@ -45,12 +48,22 @@ impl YourSystemPage {
         blurb.add_css_class("dim-label");
         page.append(&blurb);
 
+        // Which release this computer runs. Reported, never offered for change:
+        // it comes from the configuration the user already has.
+        let release = gtk4::Label::new(None);
+        release.set_xalign(0.0);
+        release.set_wrap(true);
+        release.add_css_class("dim-label");
+        release.set_visible(false);
+        page.append(&release);
+
         let list = gtk4::ListBox::new();
         page.append(&list);
 
         YourSystemPage {
             page,
             list,
+            release,
             account: account.to_string(),
             package_names,
         }
@@ -58,6 +71,13 @@ impl YourSystemPage {
 
     /// Rebuild the list from the current desired document.
     pub fn refresh(&self, desired: &Rc<RefCell<DesiredDoc>>, on_change: &Rc<dyn Fn()>) {
+        match release::describe_for(&desired.borrow()) {
+            Some(text) => {
+                self.release.set_text(&text);
+                self.release.set_visible(true);
+            }
+            None => self.release.set_visible(false),
+        }
         while let Some(child) = self.list.first_child() {
             self.list.remove(&child);
         }
