@@ -53,7 +53,24 @@ impl fmt::Display for HelperError {
 
 /// Whether privileged operations are explicitly enabled and the helper exists.
 pub(super) fn can_activate() -> bool {
-    std::env::var_os("NIX_PILOT_ALLOW_SWITCH").is_some() && find_helper().is_some()
+    blocker().is_none()
+}
+
+/// Which precondition is missing, in words the user can act on.
+pub(super) fn blocker() -> Option<&'static str> {
+    if std::env::var_os("NIX_PILOT_ALLOW_SWITCH").is_none() {
+        return Some(
+            "Changes to this computer are switched off. Start nix-pilot with \
+             NIX_PILOT_ALLOW_SWITCH=1 to allow them.",
+        );
+    }
+    if find_helper().is_none() {
+        return Some(
+            "The nix-pilot system part is not active yet. Switch to your \
+             configuration once (nixos-rebuild switch), then restart nix-pilot.",
+        );
+    }
+    None
 }
 
 /// Ordered candidate locations for the helper, PATH first then the two
@@ -119,6 +136,12 @@ mod tests {
             .iter()
             .any(|c| c.as_path()
                 == std::path::Path::new("/run/current-system/sw/bin/nix-pilot-apply")));
+    }
+
+    #[test]
+    fn blocker_names_the_missing_precondition() {
+        std::env::remove_var("NIX_PILOT_ALLOW_SWITCH");
+        assert!(blocker().unwrap().contains("NIX_PILOT_ALLOW_SWITCH"));
     }
 
     #[test]

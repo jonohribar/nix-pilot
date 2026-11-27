@@ -47,6 +47,11 @@ pub fn can_activate() -> bool {
     helper::can_activate()
 }
 
+/// Why system changes are unavailable, when they are.
+pub fn blocker() -> Option<&'static str> {
+    helper::blocker()
+}
+
 /// Apply the desired state to the user's configuration and switch, or return
 /// to the previous system generation.
 pub fn activate(action: ActivateAction, doc: &DesiredDoc, timeout: Duration) -> ActivateResult {

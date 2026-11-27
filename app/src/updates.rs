@@ -247,6 +247,18 @@ mod tests {
     }
 
     #[test]
+    fn apply_is_offered_only_once_built_and_allowed() {
+        let built = view_for(TxStep::BuildCheck, true);
+        assert_eq!(built.primary_action, PrimaryAction::Apply);
+        assert!(built.primary_enabled);
+        assert!(!view_for(TxStep::BuildCheck, false).primary_enabled);
+        assert_eq!(
+            view_for(TxStep::Ready, true).primary_action,
+            PrimaryAction::None
+        );
+    }
+
+    #[test]
     fn report_is_ok_only_when_all_buildable() {
         let mut r = BuildReport::default();
         assert!(r.all_ok()); // empty is vacuously ok

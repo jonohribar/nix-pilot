@@ -50,8 +50,11 @@ impl BusyIndicator {
     pub fn start(&self, message: &str) {
         self.started.set(Some(Instant::now()));
         self.label.set_text(message);
-        self.spinner.start();
+        // Show first, then spin: a GtkSpinner draws nothing until its tick
+        // runs, and the tick needs the widget to be mapped.
         self.widget.set_visible(true);
+        self.spinner.set_visible(true);
+        self.spinner.start();
         self.stop_ticker();
 
         // Tick once a second so the wait is visible and a stall is obvious.
@@ -88,5 +91,25 @@ impl BusyIndicator {
 impl Default for BusyIndicator {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "needs a display; run under xvfb"]
+    fn start_shows_the_row_and_stop_hides_it() {
+        let _ = libadwaita::init();
+        let indicator = BusyIndicator::new();
+        assert!(!indicator.widget().is_visible());
+        indicator.start("Checking the changes…");
+        assert!(indicator.widget().is_visible());
+        assert!(indicator.spinner.is_spinning());
+        assert_eq!(indicator.label.text().as_str(), "Checking the changes…");
+        indicator.stop();
+        assert!(!indicator.widget().is_visible());
+        assert!(!indicator.spinner.is_spinning());
     }
 }

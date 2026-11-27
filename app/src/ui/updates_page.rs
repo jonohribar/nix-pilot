@@ -88,6 +88,8 @@ pub struct UpdatesPage {
     results_list: gtk4::ListBox,
     /// Prominent completion banner (success/failure), shown after Apply/Rollback.
     status_banner: gtk4::Label,
+    /// Why Apply is unavailable, in plain words, under the buttons.
+    apply_note: gtk4::Label,
     config_view: gtk4::Label,
     build_btn: gtk4::Button,
     apply_btn: gtk4::Button,
@@ -105,6 +107,8 @@ struct TxUi {
     primary_btn: gtk4::Button,
     /// Prominent completion banner shown after Apply/Rollback completes.
     status_banner: gtk4::Label,
+    /// Why Apply is unavailable, in plain words, under the buttons.
+    apply_note: gtk4::Label,
 }
 
 impl TxUi {
@@ -132,6 +136,18 @@ impl TxUi {
         } else {
             self.busy.stop();
         }
+
+        // Say why Apply cannot be used, instead of leaving it greyed with no
+        // stated reason.
+        let note = match activation::blocker() {
+            Some(reason) => reason,
+            None if view.primary_action == updates::PrimaryAction::None => {
+                "Check and build the changes first, then they can be applied."
+            }
+            None => "",
+        };
+        self.apply_note.set_text(note);
+        self.apply_note.set_visible(!note.is_empty());
     }
 }
 
@@ -600,6 +616,15 @@ impl UpdatesPage {
         buttons.append(&apply_btn);
         page.append(&buttons);
 
+        // Stated reason when Apply cannot be used, so a greyed button is never
+        // unexplained.
+        let apply_note = gtk4::Label::new(None);
+        apply_note.set_xalign(1.0);
+        apply_note.set_wrap(true);
+        apply_note.add_css_class("dim-label");
+        apply_note.set_visible(false);
+        page.append(&apply_note);
+
         // boot-recovery help (failure-and-recovery.md): ships before any failure
         let recover_card = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
         recover_card.add_css_class("card");
@@ -639,6 +664,7 @@ impl UpdatesPage {
             config_view,
             build_btn,
             apply_btn,
+            apply_note,
             package_names,
         }
     }
@@ -653,6 +679,7 @@ impl UpdatesPage {
             build_btn: self.build_btn.clone(),
             primary_btn: self.apply_btn.clone(),
             status_banner: self.status_banner.clone(),
+            apply_note: self.apply_note.clone(),
         }
     }
 
