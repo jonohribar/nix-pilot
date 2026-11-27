@@ -470,6 +470,19 @@ impl UpdatesPage {
         let storage_heading = gtk4::Label::new(Some("Storage"));
         storage_heading.add_css_class("heading");
         storage_heading.set_xalign(0.0);
+        // Same info affordance as the setting cards, so "cleaning" explains
+        // itself instead of being guessed at.
+        let storage_info = gtk4::Label::new(Some("ⓘ"));
+        storage_info.add_css_class("dim-label");
+        storage_info.set_tooltip_text(Some(
+            "Every version you build stays on disk so you can go back to it. \
+             Cleaning keeps the current version and the few before it, and \
+             removes the rest. Nothing you are using now is deleted.",
+        ));
+        let storage_title_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+        storage_title_row.append(&storage_heading);
+        storage_title_row.append(&storage_info);
+        storage_card.append(&storage_title_row);
         let storage_usage = gtk4::Label::new(Some("Checking how much the store holds…"));
         storage_usage.set_xalign(0.0);
         storage_usage.set_wrap(true);
@@ -491,7 +504,6 @@ impl UpdatesPage {
             ));
             storage_btns.append(b);
         }
-        storage_card.append(&storage_heading);
         storage_card.append(&storage_usage);
         storage_card.append(&storage_result);
         storage_card.append(&storage_btns);
