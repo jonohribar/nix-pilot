@@ -55,6 +55,8 @@ pub struct SettingCard {
     /// The settings map key (== NixOS option path).
     pub key: &'static str,
     control: Control,
+    /// Authored choices for a dropdown row; empty for other controls.
+    choices: &'static [(&'static str, &'static str)],
     /// Inline status: capitalised On/Off beside boolean switches.
     status: Option<gtk4::Label>,
     /// Live system value for boolean rows (mirror-reality).
@@ -173,10 +175,16 @@ impl SettingCard {
         reading_row.append(&reading);
         card.append(&reading_row);
 
+        let choices = match spec.kind {
+            ValueKind::Choice(options) => options,
+            _ => &[],
+        };
+
         SettingCard {
             card,
             key: spec.key,
             control,
+            choices,
             status,
             live_bool: Cell::new(None),
             live_str: RefCell::new(None),
@@ -237,6 +245,13 @@ impl SettingCard {
             }
             LiveValue::Str(raw) => {
                 *self.live_str.borrow_mut() = Some(raw.clone());
+                // The system default is a real value, so name it on the row
+                // instead of leaving a bare "use the system default".
+                if let Control::Dropdown(combo) = &self.control {
+                    if !desired.borrow().settings.contains_key(self.key) {
+                        self.name_default_choice(combo, &raw);
+                    }
+                }
                 // Mirror-reality: preselect the live value when nothing is
                 // stored, under the syncing guard so it is never a choice.
                 if !desired.borrow().settings.contains_key(self.key) && !raw.is_empty() {
@@ -266,6 +281,23 @@ impl SettingCard {
             }
         }
         self.set_loaded();
+    }
+
+    /// Label the dropdown's default row with the value it resolves to.
+    fn name_default_choice(&self, combo: &gtk4::ComboBoxText, live: &str) {
+        let default_row = match self.choices.iter().find(|(value, _)| *value == live) {
+            Some((_, plain)) => format!("(use the system default: {plain})"),
+            None => "(use the system default)".to_string(),
+        };
+        // Rebuild keeps the index mapping (0 = default, 1.. = choices).
+        self.syncing.set(true);
+        combo.remove_all();
+        combo.append(None, &default_row);
+        for (value, plain) in self.choices {
+            combo.append(Some(value), plain);
+        }
+        combo.set_active(Some(0));
+        self.syncing.set(false);
     }
 
     /// Connect the control and Reset handlers for a desired-state + save pair.
