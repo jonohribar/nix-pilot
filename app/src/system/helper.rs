@@ -78,6 +78,11 @@ pub(super) fn blocker() -> Option<&'static str> {
 /// switches that drop the module, so the app can still revert after an apply
 /// that removed it (nix-pilot-r3j).
 fn helper_candidates() -> Vec<PathBuf> {
+    // A test may point the app at a stub helper; nothing else is consulted
+    // then, so the stub is provably the one that ran.
+    if let Some(path) = crate::test_hooks::helper_path() {
+        return vec![path];
+    }
     let mut candidates: Vec<PathBuf> =
         std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
             .map(|directory| directory.join("nix-pilot-apply"))

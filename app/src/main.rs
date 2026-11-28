@@ -22,6 +22,7 @@ mod settings;
 mod setup;
 mod store;
 mod system;
+mod test_hooks;
 mod try_run;
 mod ui;
 mod updates;

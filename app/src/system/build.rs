@@ -61,6 +61,25 @@ pub fn detect_user_backend() -> crate::desired_state::UserBackend {
 /// candidate system closure is built. The command runs as the current user —
 /// build needs no privileges.
 pub fn build_user_config(root: &ConfigRoot, dry: bool, timeout: Duration) -> CandidateBuild {
+    // A test can force the outcome: a failure state needs a build that fails,
+    // and the busy states need a build that takes a known time.
+    if let Some(stub) = crate::test_hooks::build_stub() {
+        return match stub {
+            crate::test_hooks::BuildStub::Fail => CandidateBuild {
+                ok: false,
+                note: "the test hook forced this build to fail".into(),
+                log: "NIX_PILOT_TEST_BUILD=fail".into(),
+            },
+            crate::test_hooks::BuildStub::Slow(duration) => {
+                std::thread::sleep(duration);
+                CandidateBuild {
+                    ok: true,
+                    note: "built (test hook: simulated)".into(),
+                    log: format!("NIX_PILOT_TEST_BUILD={}", duration.as_secs()),
+                }
+            }
+        };
+    }
     let Some(rebuild) = discover_rebuild() else {
         return CandidateBuild {
             ok: false,

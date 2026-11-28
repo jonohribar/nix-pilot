@@ -115,7 +115,7 @@ fn activate_switch(doc: &DesiredDoc, timeout: Duration) -> ActivateResult {
 /// The store path the running system points at, used to tell a failed build
 /// (nothing activated) from a failed activation (the system may have changed).
 fn running_system() -> Option<std::path::PathBuf> {
-    std::fs::read_link("/run/current-system").ok()
+    std::fs::read_link(crate::test_hooks::system_link()).ok()
 }
 
 fn run_via_helper(
