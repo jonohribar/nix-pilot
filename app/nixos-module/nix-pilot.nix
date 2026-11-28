@@ -48,7 +48,6 @@ let
           fi
           ;;
         rollback)
-          ensure_area
           nixos-rebuild --rollback
           ;;
         # Storage upkeep: fixed, argument-free actions only. Estimates
