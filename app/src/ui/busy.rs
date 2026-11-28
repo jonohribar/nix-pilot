@@ -4,18 +4,23 @@
 //! minutes and give no progress events, so the honest display is an activity
 //! spinner plus how long it has been running. The elapsed count also makes a
 //! stuck operation obvious instead of silent.
+//!
+//! The spinner is libadwaita's: it is the one that matches GNOME's own busy
+//! indicator, where the GTK spinner renders differently from the rest of the
+//! desktop.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gtk4::prelude::*;
+use libadwaita as adw;
 
 /// Spinner plus a message and elapsed time, shown while work runs.
 #[derive(Clone)]
 pub struct BusyIndicator {
     widget: gtk4::Box,
-    spinner: gtk4::Spinner,
+    spinner: adw::Spinner,
     label: gtk4::Label,
     started: Rc<Cell<Option<Instant>>>,
     ticker: Rc<RefCell<Option<glib::SourceId>>>,
@@ -25,8 +30,7 @@ impl BusyIndicator {
     pub fn new() -> Self {
         let widget = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         widget.set_visible(false);
-        let spinner = gtk4::Spinner::new();
-        spinner.set_size_request(20, 20);
+        let spinner = adw::Spinner::new();
         widget.append(&spinner);
         let label = gtk4::Label::new(None);
         label.set_wrap(true);
@@ -52,11 +56,10 @@ impl BusyIndicator {
     pub fn start(&self, message: &str) {
         self.started.set(Some(Instant::now()));
         self.label.set_text(message);
-        // Show first, then spin: a GtkSpinner draws nothing until its tick
-        // runs, and the tick needs the widget to be mapped.
+        // An AdwSpinner animates whenever it is visible, so showing it is the
+        // whole job (no start call, unlike the GTK spinner).
         self.widget.set_visible(true);
         self.spinner.set_visible(true);
-        self.spinner.start();
         self.stop_ticker();
 
         // Tick once a second so the wait is visible and a stall is obvious.
@@ -78,7 +81,7 @@ impl BusyIndicator {
     pub fn stop(&self) {
         self.started.set(None);
         self.stop_ticker();
-        self.spinner.stop();
+        self.spinner.set_visible(false);
         self.widget.set_visible(false);
         self.label.set_text("");
     }
@@ -108,10 +111,10 @@ mod tests {
         assert!(!indicator.widget().is_visible());
         indicator.start("Checking the changes…");
         assert!(indicator.widget().is_visible());
-        assert!(indicator.spinner.is_spinning());
+        assert!(indicator.spinner.is_visible());
         assert_eq!(indicator.label.text().as_str(), "Checking the changes…");
         indicator.stop();
         assert!(!indicator.widget().is_visible());
-        assert!(!indicator.spinner.is_spinning());
+        assert!(!indicator.spinner.is_visible());
     }
 }

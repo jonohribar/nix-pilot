@@ -5,6 +5,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk4::prelude::*;
+use libadwaita as adw;
+use libadwaita::prelude::AdwApplicationWindowExt;
 use log::error;
 
 use crate::desired_state::DesiredDoc;
@@ -152,11 +154,13 @@ fn nav_item(
 }
 
 struct HeaderWidgets {
+    /// The header bar, which the toolbar view places above the content.
+    bar: gtk4::HeaderBar,
     back: gtk4::Button,
     pending: gtk4::Button,
 }
 
-fn build_header(window: &gtk4::ApplicationWindow) -> HeaderWidgets {
+fn build_header() -> HeaderWidgets {
     let header = gtk4::HeaderBar::new();
     let back = gtk4::Button::with_label("‹ Back to results");
     back.set_visible(false);
@@ -167,9 +171,12 @@ fn build_header(window: &gtk4::ApplicationWindow) -> HeaderWidgets {
     pending.add_css_class("dim-label");
     pending.set_visible(false);
     header.pack_end(&pending);
-    window.set_titlebar(Some(&header));
 
-    HeaderWidgets { back, pending }
+    HeaderWidgets {
+        bar: header,
+        back,
+        pending,
+    }
 }
 
 /// Load persisted state, preserving unreadable files before allowing writes.
@@ -340,7 +347,9 @@ fn build_sidebar(inputs: SidebarInputs<'_>) -> Sidebar {
         global_search,
     } = inputs;
     let sidebar = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-    sidebar.set_width_request(240);
+    // A narrow floor, not a fixed width: the window must be able to shrink to
+    // half a screen without the nav dictating its minimum size.
+    sidebar.set_width_request(190);
     sidebar.add_css_class("np-sidebar");
     // The app-wide search sits atop the sidebar, above the surface nav; it
     // spans apps + settings, so it cannot live inside one surface.
@@ -572,13 +581,19 @@ pub fn run(
     nix: Option<std::path::PathBuf>,
 ) {
     install_np_css();
-    let window = gtk4::ApplicationWindow::builder()
+    // Adw window: libadwaita sizes and styles it as a GNOME app window. The rest
+    // of the shell keeps the plain GTK type it already composes against.
+    // Dev hook: the UI harness needs to check a snapped, small window, so it
+    // may ask for a size. Unset means the normal desktop size.
+    let (default_w, default_h) = window_size_from_env();
+    let adw_window = adw::ApplicationWindow::builder()
         .application(app)
         .title("nix-pilot")
-        .default_width(1180)
-        .default_height(840)
+        .default_width(default_w)
+        .default_height(default_h)
         .build();
-    let header = build_header(&window);
+    let window: gtk4::ApplicationWindow = adw_window.clone().upcast();
+    let header = build_header();
     let catalogue = store_search::StoreSearch::new();
     let global = global_search::GlobalSearch::new();
     let full_entries = entries;
@@ -669,6 +684,11 @@ pub fn run(
     let stack = gtk4::Stack::new();
     *stack_handle.borrow_mut() = Some(stack.clone());
     stack.set_transition_type(gtk4::StackTransitionType::Crossfade);
+    // Size to the visible page only. Homogeneous stacks take the largest
+    // minimum over every child, so one wide page (the setup screen) would stop
+    // the whole window shrinking and made snapping impossible.
+    stack.set_hhomogeneous(false);
+    stack.set_vhomogeneous(false);
     stack.add_named(&catalogue.page, Some("list")); // the store list scrolls internally
     stack.add_named(&scrolled_page(&detail.page), Some("detail"));
     stack.add_named(&scrolled_page(&global.page), Some("global-search"));
@@ -681,7 +701,13 @@ pub fn run(
     // page is the initial surface. Demo/screenshot mode always starts in the
     // store (dev hook; the harness has no integrated config to detect).
     let setup = Rc::new(setup_page::SetupPage::new(&window, &stack));
-    stack.add_named(&setup.page, Some("setup"));
+    // Clamp caps how wide the setup copy grows without imposing a minimum, so
+    // the page keeps its comfortable width and the window stays shrinkable.
+    let setup_clamped = adw::Clamp::builder()
+        .maximum_size(720)
+        .child(&setup.page)
+        .build();
+    stack.add_named(&setup_clamped, Some("setup"));
     {
         // Re-run detection whenever the setup page is shown, so reopening it
         // from Settings reflects the current integration state.
@@ -754,9 +780,16 @@ pub fn run(
     wire_dev_hooks(&ctx);
 
     let body = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    // The nav scrolls, so a short window can shrink instead of being held
+    // open by ten rows of sidebar.
     body.append(&sidebar.sidebar);
     body.append(&stack);
-    window.set_child(Some(&body));
+    // Adw window shape: a toolbar view owns the header and the content.
+    // GtkWindow::set_titlebar is rejected on an AdwApplicationWindow.
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&ctx.header.bar);
+    toolbar.set_content(Some(&body));
+    adw_window.set_content(Some(&toolbar));
 
     wire_pending(&ctx);
     wire_back(&ctx);
@@ -875,4 +908,19 @@ fn wire_global_search(ctx: &ShellContext) {
         on_return_to_store,
         on_global_selection,
     );
+}
+
+/// Window size from `NIX_PILOT_WINDOW_SIZE=WxH`, else the desktop default.
+fn window_size_from_env() -> (i32, i32) {
+    const DEFAULT: (i32, i32) = (1180, 840);
+    let Ok(raw) = std::env::var("NIX_PILOT_WINDOW_SIZE") else {
+        return DEFAULT;
+    };
+    let Some((w, h)) = raw.split_once('x') else {
+        return DEFAULT;
+    };
+    match (w.trim().parse(), h.trim().parse()) {
+        (Ok(w), Ok(h)) if w >= 320 && h >= 240 => (w, h),
+        _ => DEFAULT,
+    }
 }

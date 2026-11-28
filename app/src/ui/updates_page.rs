@@ -124,7 +124,8 @@ impl TxUi {
         let view = updates::view_for(step, activation::can_activate());
         self.step_label.set_text(step.label());
         self.build_btn.set_sensitive(view.prepare_enabled);
-        self.primary_btn.set_label(view.primary_label);
+        // The label is set by set_button_busy below, which keeps it whether or
+        // not a spinner is showing.
         self.primary_btn.set_sensitive(view.primary_enabled);
         self.primary_btn.set_tooltip_text(view.primary_tooltip);
 
@@ -139,6 +140,17 @@ impl TxUi {
         } else {
             self.busy.stop();
         }
+
+        // The pressed button shows the spinner too: that is where the eye is.
+        let building = step == TxStep::Explaining;
+        let applying = matches!(step, TxStep::Applying | TxStep::RollingBack);
+        set_button_busy(
+            &self.build_btn,
+            "Check and build changes",
+            "Checking and building…",
+            building,
+        );
+        set_button_busy(&self.primary_btn, view.primary_label, "Working…", applying);
 
         // Say why Apply cannot be used, instead of leaving it greyed with no
         // stated reason.
@@ -454,7 +466,6 @@ impl UpdatesPage {
         let step_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         step_row.set_halign(gtk4::Align::Start);
         step_row.append(&step_label);
-        step_row.append(busy.widget());
         page.append(&step_row);
 
         // Automatic upkeep (set-and-forget defaults; category "updates").
@@ -638,6 +649,9 @@ impl UpdatesPage {
         footer.set_margin_bottom(12);
         footer.set_margin_start(28);
         footer.set_margin_end(28);
+        // Pinned with the buttons, never inside the scrolling column: feedback
+        // that scrolls away is feedback the user never sees.
+        footer.append(busy.widget());
         footer.append(&apply_note);
         footer.append(&buttons);
 
@@ -1176,6 +1190,79 @@ fn handle_activate_result(ar: ActivateResult, ui: &TxUi) {
     }
 
     ui.render();
+}
+
+/// Give a button a spinner and a working label while it is the one being
+/// worked, and its normal label otherwise.
+///
+/// The child is built once and then toggled: GtkButton::set_label cannot put a
+/// label back after the child has been replaced with another widget, so
+/// swapping children would strand the button on its old text.
+fn set_button_busy(button: &gtk4::Button, idle: &str, working: &str, busy: bool) {
+    let row = match button.child().and_then(|c| c.downcast::<gtk4::Box>().ok()) {
+        Some(row) => row,
+        None => {
+            let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+            let spinner = libadwaita::Spinner::new();
+            spinner.set_visible(false);
+            let label = gtk4::Label::new(Some(idle));
+            row.append(&spinner);
+            row.append(&label);
+            button.set_child(Some(&row));
+            row
+        }
+    };
+    if let Some(spinner) = row.first_child() {
+        spinner.set_visible(busy);
+    }
+    if let Some(label) = row
+        .last_child()
+        .and_then(|c| c.downcast::<gtk4::Label>().ok())
+    {
+        label.set_text(if busy { working } else { idle });
+    }
+}
+
+#[cfg(test)]
+mod button_busy_tests {
+    use gtk4::prelude::*;
+
+    /// The pressed button must show a spinner and a working label, and must
+    /// return to its normal label afterwards. It also has to keep an
+    /// accessible name, which a custom child would otherwise hide.
+    #[test]
+    #[ignore = "needs a display; run under xvfb"]
+    fn busy_button_shows_a_spinner_then_restores_its_label() {
+        let _ = libadwaita::init();
+        let button = gtk4::Button::with_label("Check and build changes");
+        super::set_button_busy(&button, "Check and build changes", "Checking…", true);
+
+        let row = button
+            .child()
+            .and_then(|c| c.downcast::<gtk4::Box>().ok())
+            .expect("busy button needs a spinner row");
+        let spinner = row.first_child().expect("spinner");
+        assert!(
+            spinner.is_visible(),
+            "spinner must be visible while working"
+        );
+        let label = row
+            .last_child()
+            .and_then(|c| c.downcast::<gtk4::Label>().ok())
+            .expect("label");
+        assert_eq!(label.text(), "Checking…");
+
+        super::set_button_busy(&button, "Check and build changes", "Checking…", false);
+        let label = row
+            .last_child()
+            .and_then(|c| c.downcast::<gtk4::Label>().ok())
+            .expect("label");
+        assert_eq!(label.text(), "Check and build changes");
+        assert!(
+            !spinner.is_visible(),
+            "spinner must hide when the work ends"
+        );
+    }
 }
 
 #[cfg(test)]

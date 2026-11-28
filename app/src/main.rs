@@ -5,6 +5,7 @@
 //! [`ui`] composes the GTK surfaces from those domain and adapter APIs.
 use glib::ExitCode;
 use gtk4::prelude::*;
+use libadwaita as adw;
 use log::{error, info};
 
 mod account;
@@ -44,22 +45,24 @@ fn main() -> ExitCode {
     let display = std::env::var("DISPLAY").unwrap_or_else(|_| "(unset)".into());
     info!("nix-pilot starting on display {display}");
 
-    // GTK init can fail headless (no display, missing schemas); surface the
-    // actual gtk error so a CI-only failure reports its cause instead of
-    // a bare "failed to initialise libadwaita".
+    // Toolkit init can fail headless (no display, missing schemas); surface the
+    // actual gtk error so a CI-only failure reports its cause instead of a bare
+    // "failed to initialise libadwaita".
     if let Err(error) = libadwaita::init() {
         error!("failed to initialise libadwaita: {error}");
         return ExitCode::FAILURE;
     }
 
-    let app = gtk4::Application::builder()
+    // An Adw application, not a plain GTK one: it installs libadwaita's window
+    // and widget behaviour instead of only borrowing its stylesheet.
+    let app = adw::Application::builder()
         .application_id("dev.nixpilot.app")
         .build();
 
     app.connect_activate(|app| {
         let (entries, error) = index_entries();
         let nix = install::discover_nix();
-        ui::run(app, entries, error, nix);
+        ui::run(app.upcast_ref(), entries, error, nix);
     });
 
     app.run()
