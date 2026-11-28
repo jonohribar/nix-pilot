@@ -7,3 +7,13 @@
 
 # VS Code settings
 .vscode/
+# Generated: build outputs and captured pictures
+/_build/
+/_shots/
+
+# python bytecode (test harness)
+__pycache__/
+*.pyc
+
+# rendered wireframe outputs
+/tools/wireframes/build/

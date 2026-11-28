@@ -14,3 +14,18 @@ which = "6"
 log = "0.4"
 env_logger = "0.11"
 libc = "0.2"
+
+# Development tools, not part of the product: building them needs the
+# `devtools` feature, so the installed package contains only the app.
+[features]
+devtools = []
+
+[[bin]]
+name = "proto"
+path = "../tools/proto.rs"
+required-features = ["devtools"]
+
+[[bin]]
+name = "wireframe"
+path = "../tools/wireframe.rs"
+required-features = ["devtools"]
