@@ -16,9 +16,8 @@ pub enum ConfigValue {
     /// Any other Nix value (attrsets, lists, functions, null, etc.) —
     /// represented as the raw printed output for display purposes.
     Unparsed(String),
-    /// An open `nixpkgs.config.<subkey>` nobody set, so the system default
-    /// applies. Distinct from a missing/removed typed option, which is a
-    /// `NoSuchOption` error.
+    /// An open `nixpkgs.config.<subkey>` nobody set, or an option that this
+    /// nixpkgs does not have, so the system default applies.
     Unset,
     /// The value is `null`, which for most options means "not set".
     Null,
@@ -37,7 +36,6 @@ pub enum ConfigValueError {
     EvalTimedOut,
     /// The evaluated option does not exist in this NixOS/nixpkgs — removed
     /// or renamed since the setting was authored (currency, settings-schema).
-    NoSuchOption(String),
     /// The option path is invalid (empty or malformed).
     InvalidOptionPath(String),
 }
@@ -54,19 +52,37 @@ impl std::fmt::Display for ConfigValueError {
                 first_line(detail)
             ),
             Self::EvalTimedOut => f.write_str("the configuration took too long to evaluate"),
-            Self::NoSuchOption(_) => f.write_str("this option does not exist in your nixpkgs"),
             Self::InvalidOptionPath(_) => f.write_str("invalid option name"),
         }
     }
 }
 
-/// The first non-empty line of evaluator output, for a one-line message.
+/// The evaluator's actual complaint, in one line.
+///
+/// Nix prints a trace first and the real message last, as `error: ...`. Taking
+/// the first line yields a bare "error:" with nothing after it, which explains
+/// nothing. A bare `error:` falls through to the line that follows it.
 fn first_line(text: &str) -> String {
-    text.lines()
+    let lines: Vec<&str> = text
+        .lines()
         .map(str::trim)
-        .find(|line| !line.is_empty())
-        .unwrap_or("no detail")
-        .to_string()
+        .filter(|line| !line.is_empty())
+        .collect();
+    let detail = lines
+        .iter()
+        .rev()
+        .find(|line| line.starts_with("error:"))
+        .map(|line| line.trim_start_matches("error:").trim())
+        .filter(|rest| !rest.is_empty());
+    if let Some(detail) = detail {
+        return detail.to_string();
+    }
+    if let Some(bare) = lines.iter().rposition(|line| line.trim() == "error:") {
+        if let Some(next) = lines.get(bare + 1) {
+            return next.to_string();
+        }
+    }
+    lines.last().copied().unwrap_or("no detail").to_string()
 }
 
 /// Sentinel returned by the read expression for an unset open-config subkey.
@@ -87,27 +103,40 @@ fn build_read_expr(
     flake_root: Option<&std::path::Path>,
 ) -> (String, bool) {
     let under_nixpkgs_config = option_path.starts_with("nixpkgs.config.");
-    let option_expr = if under_nixpkgs_config {
-        format!("{option_path} or \"{UNSET}\"")
-    } else {
-        option_path.to_string()
-    };
-    let expr = match flake_root {
-        // Mirror nixos-rebuild: with no `#name` the hostname selects the
-        // configuration, so the live values come from the same system that
-        // a rebuild would switch to.
+    // Mirror nixos-rebuild: with no `#name` the hostname selects the
+    // configuration, so the live values come from the same system a rebuild
+    // would switch to.
+    let config_expr = match flake_root {
         Some(root) => format!(
-            r#"(builtins.getFlake "{}").nixosConfigurations."{}".config.{}"#,
+            r#"(builtins.getFlake "{}").nixosConfigurations."{}".config"#,
             root.display(),
-            machine_hostname(),
-            option_expr
+            machine_hostname()
         ),
         None => format!(
-            r#"(import <nixpkgs/nixos> {{ configuration = import {}; }}).config.{}"#,
-            config_path.display(),
-            option_expr
+            r#"(import <nixpkgs/nixos> {{ configuration = import {}; }}).config"#,
+            config_path.display()
         ),
     };
+    // Walk the option path defensively. Reading `config.a.b` directly turns a
+    // missing option into an evaluation error, which is indistinguishable from
+    // a configuration that fails to evaluate — and that is how a broken config
+    // was reported as "this option does not exist" for every setting. A
+    // missing option is simply unset.
+    let path = option_path
+        .split('.')
+        .map(|part| format!("\"{part}\""))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let expr = format!(
+        r#"let
+  config = {config_expr};
+  walk = path: value:
+    if path == [] then value
+    else if builtins.isAttrs value && builtins.hasAttr (builtins.head path) value
+      then walk (builtins.tail path) (builtins.getAttr (builtins.head path) value)
+      else "{UNSET}";
+in walk [ {path} ] config"#
+    );
     (expr, under_nixpkgs_config)
 }
 
@@ -269,15 +298,11 @@ pub fn is_available() -> bool {
 /// or renamed) versus any other evaluation problem. Removed options surface
 /// as "attribute '...' missing" / "does not exist" in the eval error.
 fn classify_eval_failure(stderr: &str) -> ConfigValueError {
-    let lower = stderr.to_lowercase();
-    if lower.contains("missing")
-        || lower.contains("does not exist")
-        || lower.contains("attribute name '")
-    {
-        ConfigValueError::NoSuchOption(stderr.to_owned())
-    } else {
-        ConfigValueError::EvalFailed(stderr.to_owned())
-    }
+    // A missing option cannot reach here: the read expression walks the path
+    // and reports it as unset. Any evaluation error is therefore a problem
+    // with the configuration itself, and must be reported as one instead of
+    // being blamed on the option.
+    ConfigValueError::EvalFailed(stderr.to_owned())
 }
 
 #[cfg(test)]
@@ -285,18 +310,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn eval_failure_classifies_removed_option() {
-        // a removed/renamed option surfaces as an "attribute ... missing" error
-        assert_eq!(
-            classify_eval_failure("error: attribute 'timeZone' missing"),
-            ConfigValueError::NoSuchOption("error: attribute 'timeZone' missing".into())
-        );
-        assert_eq!(
-            classify_eval_failure("error: The option 'networking.nameservers' does not exist"),
-            ConfigValueError::NoSuchOption(
-                "error: The option 'networking.nameservers' does not exist".into()
-            )
-        );
+    fn a_broken_configuration_is_never_blamed_on_the_option() {
+        // The regression this guards: a config that fails to evaluate used to
+        // be reported as "this option does not exist in your nixpkgs" for
+        // every setting, because its error happened to contain "does not
+        // exist". Every eval failure is a configuration failure.
+        let stderr = "error:\n       error: The option `systemd.logind' does not exist";
+        assert!(matches!(
+            classify_eval_failure(stderr),
+            ConfigValueError::EvalFailed(_)
+        ));
         assert_eq!(
             classify_eval_failure("error: infinite recursion encountered"),
             ConfigValueError::EvalFailed("error: infinite recursion encountered".into())
@@ -304,22 +327,32 @@ mod tests {
     }
 
     #[test]
-    fn read_expr_adds_or_fallback_only_for_open_config_attrs() {
-        let cfg = std::path::Path::new("/etc/nixos/configuration.nix");
-        // Typed options keep a plain read and still surface a missing
-        // attribute as "option removed", never as a default.
-        let (typed, is_open) = build_read_expr("networking.hostName", cfg, None);
-        assert!(!is_open);
-        assert!(typed.contains(".config.networking.hostName"), "{typed}");
-        assert!(!typed.contains(" or "), "{typed}");
-        // The open nixpkgs.config.* attrset reads through `or <sentinel>` so
-        // an unset subkey reports as "unset" rather than "removed".
-        let (open, is_open) = build_read_expr("nixpkgs.config.allowUnfree", cfg, None);
-        assert!(is_open);
-        assert!(
-            open.contains(r#".config.nixpkgs.config.allowUnfree or "__nix_pilot_config_unset__"#),
-            "{open}"
+    fn first_line_reports_the_message_not_the_bare_error_prefix() {
+        let stderr = "warning: Git tree is dirty\nerror:\n  while calling the 'throw' builtin\n\nerror: The option `systemd.logind' does not exist.\n";
+        assert_eq!(
+            first_line(stderr),
+            "The option `systemd.logind' does not exist."
         );
+        assert_eq!(
+            first_line("error: everything is fine"),
+            "everything is fine"
+        );
+    }
+
+    #[test]
+    fn read_expr_walks_the_path_so_a_missing_option_is_unset() {
+        let cfg = std::path::Path::new("/etc/nixos/configuration.nix");
+        let (expr, open) = build_read_expr("networking.hostName", cfg, None);
+        assert!(!open);
+        // Defensive walk: a missing option yields the sentinel instead of an
+        // evaluation error, so it can never be mistaken for a broken config.
+        assert!(expr.contains("builtins.hasAttr"), "{expr}");
+        assert!(expr.contains("\"networking\""), "{expr}");
+        assert!(expr.contains("\"hostName\""), "{expr}");
+        assert!(expr.contains(UNSET), "{expr}");
+        let (open_expr, is_open) = build_read_expr("nixpkgs.config.allowUnfree", cfg, None);
+        assert!(is_open);
+        assert!(open_expr.contains("\"allowUnfree\""), "{open_expr}");
     }
 
     #[test]
@@ -328,7 +361,7 @@ mod tests {
         let (expr, _) = build_read_expr("time.timeZone", root, Some(root));
         assert!(expr.contains("builtins.getFlake"), "{expr}");
         assert!(expr.contains("nixosConfigurations"), "{expr}");
-        assert!(expr.contains(".config.time.timeZone"), "{expr}");
+        assert!(expr.contains("\"timeZone\""), "{expr}");
         assert!(!expr.contains("<nixpkgs/nixos>"), "{expr}");
     }
 
@@ -444,7 +477,6 @@ mod tests {
                 | Err(ConfigValueError::NoNixInstantiate)
                 | Err(ConfigValueError::EvalFailed(_))
                 | Err(ConfigValueError::EvalTimedOut)
-                | Err(ConfigValueError::NoSuchOption(_))
                 | Ok(_) => {} // all acceptable
             }
         }
