@@ -26,6 +26,11 @@ docs:
 wireframes *states: build
     @if command -v blueprint-compiler >/dev/null 2>&1; then ./wireframes/render.sh {{states}}; else nix-shell ./shell.nix --run './wireframes/render.sh {{states}}'; fi
 
+# Boot a real NixOS VM, start the app inside it, assert it reaches the store
+# shell (docs/design/vm-testing.md phase 1; slower than every other recipe).
+vm-smoke:
+    nix-build ./vm-test.nix --no-out-link
+
 # headless smoke test (xvfb, ~5 s)
 smoke: build
     @if command -v xvfb-run >/dev/null 2>&1 && command -v xwininfo >/dev/null 2>&1; then ./scripts/smoke.sh; else nix-shell ./shell.nix --run './scripts/smoke.sh'; fi

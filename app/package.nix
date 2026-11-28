@@ -1,0 +1,42 @@
+# The desktop client as a derivation, for the VM tests and for installing it
+# on a real system. The cargo build is the same one `nix-shell shell.nix` runs;
+# this only pins it so a test can depend on the result instead of a developer's
+# working tree.
+{
+  lib,
+  rustPlatform,
+  pkg-config,
+  wrapGAppsHook4,
+  gtk4,
+  libadwaita,
+  glib,
+  gsettings-desktop-schemas,
+}:
+
+rustPlatform.buildRustPackage {
+  pname = "nix-pilot-app";
+  version = "0.1.0";
+  src = lib.cleanSource ./.;
+
+  cargoLock.lockFile = ./Cargo.lock;
+
+  nativeBuildInputs = [ pkg-config wrapGAppsHook4 ];
+  buildInputs = [ gtk4 libadwaita glib gsettings-desktop-schemas ];
+
+  # GTK and libadwaita load their settings schemas at runtime; without them the
+  # app aborts before it draws a window, which a smoke test only notices on a
+  # machine that has no desktop installation to borrow from.
+  preFixup = ''
+    gappsWrapperArgs+=(--prefix XDG_DATA_DIRS : "$GSETTINGS_SCHEMAS_PATH")
+  '';
+
+  # The binary opens a window; there is nothing to run at check time.
+  doCheck = false;
+
+  meta = {
+    description = "nix-pilot desktop client (Settings, Software Store, Updates)";
+    license = lib.licenses.mit;
+    mainProgram = "nix-pilot-app";
+    platforms = lib.platforms.linux;
+  };
+}
