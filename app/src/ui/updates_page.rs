@@ -297,8 +297,6 @@ fn run_storage_action(
 /// Outcome classification for a prepare run (pure, unit-testable).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PrepareVerdict {
-    /// No changes queued — nothing to do.
-    NotQueued,
     /// One or more items failed verification or the candidate build failed.
     Blocked,
     /// Everything is green and a candidate was built.
@@ -307,15 +305,8 @@ enum PrepareVerdict {
     NoSystemConfig,
 }
 
-fn classify_prepare(
-    report_ok: bool,
-    items_empty: bool,
-    settings_queued: bool,
-    candidate_ok: Option<bool>,
-) -> PrepareVerdict {
-    if items_empty && !settings_queued {
-        PrepareVerdict::NotQueued
-    } else if !report_ok {
+fn classify_prepare(report_ok: bool, candidate_ok: Option<bool>) -> PrepareVerdict {
+    if !report_ok {
         PrepareVerdict::Blocked
     } else {
         match candidate_ok {
@@ -353,10 +344,10 @@ fn render_prepare_result(
 
     // A green report with no candidate means there was no NixOS system config
     // to build for — say so instead of claiming everything is ready.
+    // An empty queue still builds: applying it removes what the app manages,
+    // so it is a real, applicable instruction rather than "nothing to do".
     let classification = classify_prepare(
         result.report.all_ok(),
-        result.report.items.is_empty(),
-        !snapshot.settings.is_empty(),
         result.candidate.as_ref().map(|c| c.ok),
     );
     let event = match classification {
@@ -377,7 +368,6 @@ fn render_prepare_result(
     }
     ui.results_label.set_text(&verdict.unwrap_or_else(|| {
         match classification {
-            PrepareVerdict::NotQueued => "Nothing queued to prepare".into(),
             PrepareVerdict::NoSystemConfig => {
                 "No managed NixOS system configuration was found — changes can't be \
              built on this computer"
@@ -1245,51 +1235,28 @@ mod tests {
     #[test]
     fn classify_prepare_ready_needs_a_green_candidate() {
         // packages green: ready
-        assert_eq!(
-            classify_prepare(true, false, false, Some(true)),
-            PrepareVerdict::Ready
-        );
+        assert_eq!(classify_prepare(true, Some(true)), PrepareVerdict::Ready);
         // settings-only queue, green build: also ready (settings share the queue)
-        assert_eq!(
-            classify_prepare(true, true, true, Some(true)),
-            PrepareVerdict::Ready
-        );
-        // truly nothing queued (no items and no settings): not queued
-        assert_eq!(
-            classify_prepare(true, true, false, Some(true)),
-            PrepareVerdict::NotQueued
-        );
+        assert_eq!(classify_prepare(true, Some(true)), PrepareVerdict::Ready);
+        // an empty queue that builds is ready: applying it removes what the
+        // app manages, which is a real change
+        assert_eq!(classify_prepare(true, Some(true)), PrepareVerdict::Ready);
     }
 
     #[test]
     fn classify_prepare_blocked_when_checks_or_build_fail() {
-        assert_eq!(
-            classify_prepare(false, false, false, Some(true)),
-            PrepareVerdict::Blocked
-        );
-        assert_eq!(
-            classify_prepare(true, false, false, Some(false)),
-            PrepareVerdict::Blocked
-        );
+        assert_eq!(classify_prepare(false, Some(true)), PrepareVerdict::Blocked);
+        assert_eq!(classify_prepare(true, Some(false)), PrepareVerdict::Blocked);
         // settings-only queue whose candidate build failed is blocked
-        assert_eq!(
-            classify_prepare(true, true, true, Some(false)),
-            PrepareVerdict::Blocked
-        );
+        assert_eq!(classify_prepare(true, Some(false)), PrepareVerdict::Blocked);
     }
 
     #[test]
     fn classify_prepare_without_system_config_is_honest() {
         // green checks but no candidate (non-NixOS / no config) must never read
         // as "ready" — the page must not claim nothing can be built is fine
-        assert_eq!(
-            classify_prepare(true, false, false, None),
-            PrepareVerdict::NoSystemConfig
-        );
+        assert_eq!(classify_prepare(true, None), PrepareVerdict::NoSystemConfig);
         // settings-only queue with no config to build for is equally honest
-        assert_eq!(
-            classify_prepare(true, true, true, None),
-            PrepareVerdict::NoSystemConfig
-        );
+        assert_eq!(classify_prepare(true, None), PrepareVerdict::NoSystemConfig);
     }
 }
