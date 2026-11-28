@@ -226,6 +226,25 @@ pub fn choose_attribute(hostname: &str, attributes: &[String]) -> Option<String>
     }
 }
 
+/// Every name under the flake's `nixosConfigurations`.
+pub fn flake_attributes(root: &Path) -> Vec<String> {
+    query_flake_attributes(root).unwrap_or_default()
+}
+
+/// Note shown beside a device name, naming the systems the configuration
+/// offers. `None` when the configuration names nothing.
+pub fn hostname_hint(current: &str, names: &[String]) -> Option<String> {
+    if names.is_empty() {
+        return None;
+    }
+    let listed = names.join(", ");
+    Some(if names.iter().any(|name| name == current) {
+        format!("Your configuration defines: {listed}")
+    } else {
+        format!("No system named \"{current}\" — your configuration defines: {listed}")
+    })
+}
+
 /// The flake's configuration attribute, resolved once per root per process.
 pub fn flake_attribute(root: &Path) -> Option<String> {
     use std::sync::Mutex;
@@ -264,7 +283,7 @@ fn query_flake_attributes(root: &Path) -> Option<Vec<String>> {
 }
 
 /// Machine hostname as the kernel reports it.
-fn machine_hostname() -> String {
+pub fn machine_hostname() -> String {
     std::fs::read_to_string("/proc/sys/kernel/hostname")
         .map(|name| name.trim().to_string())
         .ok()
@@ -297,6 +316,20 @@ mod attribute_tests {
             choose_attribute("work", &names(&["home", "work"])),
             Some("work".to_string())
         );
+    }
+
+    #[test]
+    fn the_hint_names_the_systems_and_flags_a_mismatch() {
+        let offered = names(&["jono-laptop"]);
+        assert_eq!(
+            hostname_hint("jono-laptop", &offered).unwrap(),
+            "Your configuration defines: jono-laptop"
+        );
+        assert_eq!(
+            hostname_hint("jono-laptop-pilot", &offered).unwrap(),
+            "No system named \"jono-laptop-pilot\" — your configuration defines: jono-laptop"
+        );
+        assert_eq!(hostname_hint("anything", &names(&[])), None);
     }
 
     #[test]

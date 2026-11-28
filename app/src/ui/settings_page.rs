@@ -302,13 +302,40 @@ impl SettingsPage {
     pub fn wire(&self, desired: &Rc<RefCell<DesiredDoc>>, save: Rc<dyn Fn()>) {
         // A toggle must grey or ungrey its dependants straight away, so every
         // save also re-applies the dependency state.
+        // The device name is not just a preference: NixOS selects the flake's
+        // configuration by name, so show which systems exist and flag a name
+        // that matches none — the mistake that once broke every read.
+        let offered = crate::config_source::resolve_config_root()
+            .map(|root| crate::config_source::flake_attributes(&root.path))
+            .unwrap_or_default();
+        let device_card = self
+            .cards
+            .iter()
+            .find(|card| card.key == "networking.hostName")
+            .cloned();
+        let refresh_device_hint: Rc<dyn Fn()> = Rc::new({
+            let offered = offered.clone();
+            let desired = desired.clone();
+            let device_card = device_card.clone();
+            move || {
+                let Some(card) = device_card.as_ref() else {
+                    return;
+                };
+                let typed = settings::stored_str(&desired.borrow().settings, card.key)
+                    .unwrap_or_else(|| card.effective_str());
+                card.set_hint(crate::config_source::hostname_hint(&typed, &offered).as_deref());
+            }
+        });
         let cards = Rc::new(self.cards.clone());
         let desired_for_deps = desired.clone();
         let save_outer = save.clone();
+        let hint_for_save = refresh_device_hint.clone();
         let save: Rc<dyn Fn()> = Rc::new(move || {
             save_outer();
             apply_dependencies(&cards, &desired_for_deps);
+            hint_for_save();
         });
+        refresh_device_hint();
         for card in &self.cards {
             card.wire(desired, save.clone());
         }

@@ -21,6 +21,8 @@ pub struct YourSystemPage {
     list: gtk4::ListBox,
     /// Which NixOS release runs here, with any apps pinned to unstable.
     release: gtk4::Label,
+    /// The configuration this app drives in the flake.
+    driving: gtk4::Label,
     account: String,
     package_names: Rc<PackageNames>,
 }
@@ -57,6 +59,14 @@ impl YourSystemPage {
         release.set_visible(false);
         page.append(&release);
 
+        // Which configuration the app drives (see refresh).
+        let driving = gtk4::Label::new(None);
+        driving.set_xalign(0.0);
+        driving.set_wrap(true);
+        driving.add_css_class("dim-label");
+        driving.set_visible(false);
+        page.append(&driving);
+
         let list = gtk4::ListBox::new();
         page.append(&list);
 
@@ -64,6 +74,7 @@ impl YourSystemPage {
             page,
             list,
             release,
+            driving,
             account: account.to_string(),
             package_names,
         }
@@ -71,6 +82,23 @@ impl YourSystemPage {
 
     /// Rebuild the list from the current desired document.
     pub fn refresh(&self, desired: &Rc<RefCell<DesiredDoc>>, on_change: &Rc<dyn Fn()>) {
+        // Which configuration the app drives, so the choice is visible rather
+        // than implicit in the machine's hostname.
+        let driving =
+            crate::config_source::resolve_config_root().and_then(|root| match root.kind {
+                crate::config_source::ConfigKind::Flake => {
+                    crate::config_source::flake_attribute(&root.path)
+                }
+                crate::config_source::ConfigKind::Classic => None,
+            });
+        match driving {
+            Some(name) => {
+                self.driving
+                    .set_text(&format!("Driving configuration: {name}"));
+                self.driving.set_visible(true);
+            }
+            None => self.driving.set_visible(false),
+        }
         match release::describe_for(&desired.borrow()) {
             Some(text) => {
                 self.release.set_text(&text);

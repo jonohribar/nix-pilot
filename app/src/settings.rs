@@ -480,6 +480,17 @@ pub fn render_block(settings: &BTreeMap<String, SettingValue>) -> String {
 /// the distinct third state: the user never decided, so the system value
 /// decides (see [`bool_effective`]). This is the single home for the
 /// "user choice vs unset = system default" distinction.
+/// The stored text choice for `key`, if any.
+pub fn stored_str(
+    settings: &std::collections::BTreeMap<String, SettingValue>,
+    key: &str,
+) -> Option<String> {
+    match settings.get(key) {
+        Some(SettingValue::Str(value)) => Some(value.clone()),
+        _ => None,
+    }
+}
+
 pub fn stored_bool(settings: &BTreeMap<String, SettingValue>, key: &str) -> Option<bool> {
     match settings.get(key) {
         Some(SettingValue::Bool(b)) => Some(*b),

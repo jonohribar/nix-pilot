@@ -77,6 +77,8 @@ pub struct SettingCard {
     syncing: Rc<Cell<bool>>,
     /// 'Reset to default': always visible, greyed when no change is stored.
     reset: gtk4::Button,
+    /// Optional dim context under the control.
+    hint: gtk4::Label,
     /// Dim "(reading the system value…)" note shown until the live read lands.
     reading: gtk4::Label,
     /// Visible while a live read is in flight, so a slow or stuck read shows.
@@ -211,6 +213,15 @@ impl SettingCard {
         reading_row.append(&reading);
         card.append(&reading_row);
 
+        // Optional context under the control (for example the system names a
+        // device name is being chosen from).
+        let hint = gtk4::Label::new(None);
+        hint.add_css_class("dim-label");
+        hint.set_xalign(0.0);
+        hint.set_wrap(true);
+        hint.set_visible(false);
+        card.append(&hint);
+
         let depends_note = gtk4::Label::new(None);
         depends_note.add_css_class("dim-label");
         depends_note.set_xalign(0.0);
@@ -233,6 +244,7 @@ impl SettingCard {
             live_str: RefCell::new(None),
             syncing: Rc::new(Cell::new(false)),
             reset,
+            hint,
             reading,
             spinner,
             depends_on: spec.depends_on,
@@ -251,6 +263,23 @@ impl SettingCard {
     /// stored choice wins, otherwise the live system value.
     fn effective_bool(&self, desired: &Rc<RefCell<DesiredDoc>>) -> Option<bool> {
         settings::stored_bool(&desired.borrow().settings, self.key).or(self.live_bool.get())
+    }
+
+    /// The text this card effectively holds: the stored choice, otherwise the
+    /// live system value.
+    pub fn effective_str(&self) -> String {
+        self.live_str.borrow().clone().unwrap_or_default()
+    }
+
+    /// Show (or clear) the dim context line under the control.
+    pub fn set_hint(&self, text: Option<&str>) {
+        match text {
+            Some(text) => {
+                self.hint.set_text(text);
+                self.hint.set_visible(true);
+            }
+            None => self.hint.set_visible(false),
+        }
     }
 
     /// Enable or grey this card according to its dependency.
