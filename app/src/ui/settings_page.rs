@@ -49,9 +49,7 @@ impl SettingsPage {
         // a drill-in home page).
         let stack = gtk4::Stack::new();
         stack.set_transition_type(gtk4::StackTransitionType::Crossfade);
-        stack.set_margin_top(18);
-        stack.set_margin_start(28);
-        stack.set_margin_end(28);
+        crate::ui::widgets::page_frame(&stack);
         stack.set_vexpand(true);
 
         let mut cat_pages: std::collections::BTreeMap<&'static str, gtk4::Box> =
@@ -484,6 +482,10 @@ impl SettingsPage {
 fn category_page(title: &str) -> gtk4::Box {
     let page = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     page.set_vexpand(true);
+    // Every category fills the same column. Without this each page is as
+    // wide as its own content, so switching category resizes the surface.
+    page.set_hexpand(true);
+    page.set_halign(gtk4::Align::Fill);
     let heading = gtk4::Label::new(Some(title));
     heading.set_wrap(true);
     heading.set_wrap_mode(gtk4::pango::WrapMode::WordChar);

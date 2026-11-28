@@ -160,6 +160,13 @@ struct HeaderWidgets {
     pending: gtk4::Button,
 }
 
+/// Sidebar geometry, stated once. The width follows the window between these
+/// bounds, so the nav never shrinks below its longest label and never swallows
+/// the working area on a wide screen.
+const SIDEBAR_MIN_WIDTH: f64 = 180.0;
+const SIDEBAR_MAX_WIDTH: f64 = 260.0;
+const SIDEBAR_WIDTH_FRACTION: f64 = 0.19;
+
 fn build_header() -> HeaderWidgets {
     let header = gtk4::HeaderBar::new();
     let back = gtk4::Button::with_label("‹ Back to results");
@@ -347,9 +354,6 @@ fn build_sidebar(inputs: SidebarInputs<'_>) -> Sidebar {
         global_search,
     } = inputs;
     let sidebar = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-    // A narrow floor, not a fixed width: the window must be able to shrink to
-    // half a screen without the nav dictating its minimum size.
-    sidebar.set_width_request(190);
     sidebar.add_css_class("np-sidebar");
     // The app-wide search sits atop the sidebar, above the surface nav; it
     // spans apps + settings, so it cannot live inside one surface.
@@ -779,11 +783,16 @@ pub fn run(
     wire_settings_live_refresh(&ctx);
     wire_dev_hooks(&ctx);
 
-    let body = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
-    // The nav scrolls, so a short window can shrink instead of being held
-    // open by ten rows of sidebar.
-    body.append(&sidebar.sidebar);
-    body.append(&stack);
+    // A split view, not a hand-made Box: libadwaita owns the panel's width,
+    // its collapse behaviour on narrow windows, and its scrolling.
+    let body = adw::OverlaySplitView::new();
+    body.set_sidebar(Some(&sidebar.sidebar));
+    body.set_content(Some(&stack));
+    body.set_pin_sidebar(true);
+    body.set_show_sidebar(true);
+    body.set_min_sidebar_width(SIDEBAR_MIN_WIDTH);
+    body.set_max_sidebar_width(SIDEBAR_MAX_WIDTH);
+    body.set_sidebar_width_fraction(SIDEBAR_WIDTH_FRACTION);
     // Adw window shape: a toolbar view owns the header and the content.
     // GtkWindow::set_titlebar is rejected on an AdwApplicationWindow.
     let toolbar = adw::ToolbarView::new();

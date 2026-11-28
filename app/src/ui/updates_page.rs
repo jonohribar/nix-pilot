@@ -441,9 +441,7 @@ impl UpdatesPage {
     /// Build the Updates surface and its initially disabled action controls.
     pub fn new(package_names: Rc<PackageNames>) -> UpdatesPage {
         let page = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
-        page.set_margin_top(18);
-        page.set_margin_start(28);
-        page.set_margin_end(28);
+        crate::ui::widgets::page_frame(&page);
 
         let heading = gtk4::Label::new(Some("Updates"));
         heading.set_wrap(true);
@@ -647,8 +645,7 @@ impl UpdatesPage {
         let footer = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
         footer.set_margin_top(8);
         footer.set_margin_bottom(12);
-        footer.set_margin_start(28);
-        footer.set_margin_end(28);
+        crate::ui::widgets::page_side_inset(&footer);
         // Pinned with the buttons, never inside the scrolling column: feedback
         // that scrolls away is feedback the user never sees.
         footer.append(busy.widget());

@@ -152,3 +152,23 @@ pub fn meta_row(key: &str, value: &str) -> gtk4::Box {
     h.append(&v);
     h
 }
+
+/// Inset shared by every full-page surface, so all pages line up on the same
+/// grid instead of each surface declaring its own margins.
+pub const PAGE_MARGIN_TOP: i32 = 18;
+
+/// Side inset shared by every full-page surface.
+pub const PAGE_MARGIN_SIDE: i32 = 28;
+
+/// Apply the shared page inset to a surface root or a pinned footer.
+pub fn page_frame(widget: &impl IsA<gtk4::Widget>) {
+    widget.set_margin_top(PAGE_MARGIN_TOP);
+    widget.set_margin_start(PAGE_MARGIN_SIDE);
+    widget.set_margin_end(PAGE_MARGIN_SIDE);
+}
+
+/// Apply only the shared side inset, for footers that sit flush to the edge.
+pub fn page_side_inset(widget: &impl IsA<gtk4::Widget>) {
+    widget.set_margin_start(PAGE_MARGIN_SIDE);
+    widget.set_margin_end(PAGE_MARGIN_SIDE);
+}

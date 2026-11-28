@@ -29,9 +29,7 @@ impl YourSystemPage {
     /// Build the page for the account whose per-user packages are shown.
     pub fn new(account: &str, package_names: Rc<PackageNames>) -> YourSystemPage {
         let page = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
-        page.set_margin_top(18);
-        page.set_margin_start(28);
-        page.set_margin_end(28);
+        crate::ui::widgets::page_frame(&page);
 
         let heading = gtk4::Label::new(Some("Your system"));
         heading.set_wrap(true);
