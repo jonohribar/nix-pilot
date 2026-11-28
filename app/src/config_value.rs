@@ -34,6 +34,12 @@ pub enum ConfigValueError {
     EvalFailed(String),
     /// The evaluation did not finish in time (a cold flake can be slow).
     EvalTimedOut,
+    /// This computer's name has no matching entry in the configuration.
+    ///
+    /// NixOS selects the flake's configuration by hostname, so a machine that
+    /// was renamed (the app's own Device name setting writes
+    /// `networking.hostName`) stops matching `nixosConfigurations.<name>`.
+    HostNotInConfig { host: String },
     /// The evaluated option does not exist in this NixOS/nixpkgs — removed
     /// or renamed since the setting was authored (currency, settings-schema).
     /// The option path is invalid (empty or malformed).
@@ -52,6 +58,11 @@ impl std::fmt::Display for ConfigValueError {
                 first_line(detail)
             ),
             Self::EvalTimedOut => f.write_str("the configuration took too long to evaluate"),
+            Self::HostNotInConfig { host } => write!(
+                f,
+                "this computer is named \"{host}\" and your configuration has no entry for \
+                 that name — set Device name back, or rename the configuration to match"
+            ),
             Self::InvalidOptionPath(_) => f.write_str("invalid option name"),
         }
     }
@@ -278,7 +289,7 @@ pub fn read_config_value(option_path: &str) -> Result<ConfigValue, ConfigValueEr
     log::debug!("read {option_path} in {} ms", started.elapsed().as_millis());
 
     if !output.status.success() {
-        return Err(classify_eval_failure(&output.stderr));
+        return Err(classify_eval_failure(&machine_hostname(), &output.stderr));
     }
 
     let stdout = output.stdout;
@@ -297,11 +308,20 @@ pub fn is_available() -> bool {
 /// Decide whether an eval failure means the option no longer exists (removed
 /// or renamed) versus any other evaluation problem. Removed options surface
 /// as "attribute '...' missing" / "does not exist" in the eval error.
-fn classify_eval_failure(stderr: &str) -> ConfigValueError {
+fn classify_eval_failure(host: &str, stderr: &str) -> ConfigValueError {
     // A missing option cannot reach here: the read expression walks the path
     // and reports it as unset. Any evaluation error is therefore a problem
     // with the configuration itself, and must be reported as one instead of
     // being blamed on the option.
+    //
+    // The commonest such problem is worth naming: the flake selects its
+    // configuration by hostname, so a renamed machine reports a missing
+    // attribute that says nothing about the real fix.
+    if stderr.contains(&format!("attribute '{host}' missing")) {
+        return ConfigValueError::HostNotInConfig {
+            host: host.to_string(),
+        };
+    }
     ConfigValueError::EvalFailed(stderr.to_owned())
 }
 
@@ -317,12 +337,22 @@ mod tests {
         // exist". Every eval failure is a configuration failure.
         let stderr = "error:\n       error: The option `systemd.logind' does not exist";
         assert!(matches!(
-            classify_eval_failure(stderr),
+            classify_eval_failure("jono-laptop", stderr),
             ConfigValueError::EvalFailed(_)
         ));
         assert_eq!(
-            classify_eval_failure("error: infinite recursion encountered"),
+            classify_eval_failure("jono-laptop", "error: infinite recursion encountered"),
             ConfigValueError::EvalFailed("error: infinite recursion encountered".into())
+        );
+        // A renamed machine gets a message that names the actual fix.
+        assert_eq!(
+            classify_eval_failure(
+                "jono-laptop-pilot",
+                "error: attribute 'jono-laptop-pilot' missing"
+            ),
+            ConfigValueError::HostNotInConfig {
+                host: "jono-laptop-pilot".into()
+            }
         );
     }
 
@@ -477,6 +507,7 @@ mod tests {
                 | Err(ConfigValueError::NoNixInstantiate)
                 | Err(ConfigValueError::EvalFailed(_))
                 | Err(ConfigValueError::EvalTimedOut)
+                | Err(ConfigValueError::HostNotInConfig { .. })
                 | Ok(_) => {} // all acceptable
             }
         }
