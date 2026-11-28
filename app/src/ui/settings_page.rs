@@ -8,6 +8,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk4::prelude::*;
+use libadwaita as adw;
+use libadwaita::prelude::PreferencesGroupExt;
 
 use crate::account::{self, AccountPresence};
 use crate::config_source::ConfigRoot;
@@ -54,6 +56,10 @@ impl SettingsPage {
 
         let mut cat_pages: std::collections::BTreeMap<&'static str, gtk4::Box> =
             std::collections::BTreeMap::new();
+        // One preference group per category: libadwaita draws the card and the
+        // row separators, so no page builds its own boxed container.
+        let mut cat_groups: std::collections::BTreeMap<&'static str, adw::PreferencesGroup> =
+            std::collections::BTreeMap::new();
         // Categories are (label, summary, child-id) triples: the page title
         // is the label and the stack/map key is the id, so the sidebar buttons
         // (which set the visible child by id) and the card appends (which
@@ -62,6 +68,10 @@ impl SettingsPage {
             let page = category_page(title);
             stack.add_named(&page, Some(child));
             cat_pages.insert(child, page);
+            let group = adw::PreferencesGroup::new();
+            group.set_hexpand(true);
+            group.set_halign(gtk4::Align::Fill);
+            cat_groups.insert(child, group);
         }
 
         let mut cards = Vec::new();
@@ -69,8 +79,11 @@ impl SettingsPage {
         // not here; this surface builds only its own categories.
         for spec in settings::SPECS.iter().filter(|s| s.category != "updates") {
             let card = SettingCard::new(spec);
-            cat_pages[spec.category].append(card.card());
+            cat_groups[spec.category].add(card.row());
             cards.push(card);
+        }
+        for (_title, _summary, child) in settings::SETTINGS_CATEGORIES {
+            cat_pages[child].append(&cat_groups[child]);
         }
 
         // Integration card (top of System): nix-pilot connection status, setup

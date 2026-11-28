@@ -64,8 +64,6 @@ impl Clone for Control {
 pub struct SettingCard {
     /// The row itself: libadwaita draws a preference row natively.
     row: adw::ActionRow,
-    /// Card wrapper, kept for surfaces that are not preference groups yet.
-    card: gtk4::Box,
     /// The settings map key (== NixOS option path).
     pub key: &'static str,
     control: Control,
@@ -193,10 +191,6 @@ impl SettingCard {
         spinner.set_valign(gtk4::Align::Center);
         row.add_suffix(&spinner);
 
-        let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-        card.add_css_class("card");
-        card.append(&row);
-
         let choices = match spec.kind {
             ValueKind::Choice(options) => options,
             _ => &[],
@@ -204,7 +198,6 @@ impl SettingCard {
 
         SettingCard {
             row,
-            card,
             key: spec.key,
             control,
             choices,
@@ -269,9 +262,13 @@ impl SettingCard {
             if !self.loading.get() {
                 self.set_control_sensitive(true);
             }
+            self.spinner.set_visible(self.loading.get());
         } else {
             self.set_control_sensitive(false);
             self.reset.set_sensitive(false);
+            // A row that cannot apply is not waiting on anything: drop the
+            // spinner rather than leave it turning on an inactive row.
+            self.spinner.set_visible(false);
         }
     }
 
@@ -303,9 +300,9 @@ impl SettingCard {
         self.refresh_subtitle();
     }
 
-    /// The built card widget, for appending into a page.
-    pub fn card(&self) -> &gtk4::Box {
-        &self.card
+    /// The row, for appending into an `AdwPreferencesGroup`.
+    pub fn row(&self) -> &adw::ActionRow {
+        &self.row
     }
 
     /// Whether this card's control is a boolean switch (drives how its live

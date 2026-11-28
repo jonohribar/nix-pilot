@@ -12,6 +12,8 @@ use crate::model::PackageNames;
 use crate::system::{activation, build, generation, storage};
 use crate::ui::setting_card;
 use crate::updates::{self, TxEvent, TxStep};
+use libadwaita as adw;
+use libadwaita::prelude::PreferencesGroupExt;
 
 /// How many recent generations the System-versions card shows by default
 /// (the rest sit behind the "Show older" expander).
@@ -437,33 +439,26 @@ impl UpdatesPage {
         page.append(&step_row);
 
         // Automatic upkeep (set-and-forget defaults; category "updates").
-        let automatic_card = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
-        automatic_card.add_css_class("card");
-        automatic_card.set_margin_top(6);
-        let automatic_heading = gtk4::Label::new(Some("Automatic"));
-        automatic_heading.add_css_class("heading");
-        automatic_heading.set_xalign(0.0);
-        let automatic_blurb = gtk4::Label::new(Some(
-            "Set-and-forget upkeep. These apply with the rest of your changes \
-             when you prepare and apply them.",
-        ));
-        automatic_blurb.set_xalign(0.0);
-        automatic_blurb.set_wrap(true);
-        automatic_blurb.add_css_class("dim-label");
-        let automatic_box = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
-        automatic_box.set_margin_top(4);
+        // A preference group: libadwaita draws the card, the separators and the
+        // inner spacing, so this section builds no chrome of its own.
+        let automatic_card = adw::PreferencesGroup::builder()
+            .title("Automatic")
+            .description(
+                "Set-and-forget upkeep. These apply with the rest of your changes \
+                 when you prepare and apply them.",
+            )
+            .build();
+        automatic_card.set_hexpand(true);
+        automatic_card.set_halign(gtk4::Align::Fill);
         let mut auto_cards = Vec::new();
         for spec in crate::settings::SPECS
             .iter()
             .filter(|s| s.category == "updates")
         {
             let card = setting_card::SettingCard::new(spec);
-            automatic_box.append(card.card());
+            automatic_card.add(card.row());
             auto_cards.push(card);
         }
-        automatic_card.append(&automatic_heading);
-        automatic_card.append(&automatic_blurb);
-        automatic_card.append(&automatic_box);
         page.append(&automatic_card);
 
         // Storage upkeep: read-only usage readout + run-now actions,
