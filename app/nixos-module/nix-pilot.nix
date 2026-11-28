@@ -13,7 +13,10 @@ let
   # The root-only operations the desktop app is allowed to request.
   nix-pilot-apply = pkgs.writeShellApplication {
     name = "nix-pilot-apply";
-    runtimeInputs = [ pkgs.nixos-rebuild pkgs.nix ];
+    # coreutils and gnugrep are needed by nixos-rebuild itself when the helper
+    # runs with a systemd unit's minimal PATH (not just an interactive shell):
+    # without them a switch fails with "[Errno 2] ... : 'test'".
+    runtimeInputs = [ pkgs.nixos-rebuild pkgs.nix pkgs.coreutils pkgs.gnugrep pkgs.gnused pkgs.findutils ];
     text = ''
       # Interface version: 2 knows how to be told which configuration to
       # switch. The app reads this marker to tell an out-of-date helper from a

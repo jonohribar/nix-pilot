@@ -86,6 +86,13 @@ Phase 1 is in place as `app/vm-test.nix` (`just app::vm-smoke`): a NixOS boots, 
 Phase 2 is in place as `app/src/test_hooks.rs`: `NIX_PILOT_TEST_HELPER`, `NIX_PILOT_TEST_SYSTEM_LINK` and `NIX_PILOT_TEST_BUILD`, inert unless set.
 Phase 3 is in place as `app/vm-apply-test.nix` (`just app::vm-contract`) for the install-level half: the module installs its polkit action, the helper advertises `nix-pilot-helper-api: 2`, and a fixture flake with the module imported evaluates and builds by name, offline.
 
-Running the real `switch` inside the test VM is blocked: activation replaces the VM's own unit set and takes the test driver's own shell down with it, so the script ends before its assertions.
-Tried and insufficient: disabling the fixture's bootloader; declaring the same serial consoles in the fixture so the getty is not removed; running the switch detached.
-The next attempt should either drive activation through `switch-to-configuration test` (which does not restart services) or run the switch from a systemd unit and reconnect with the driver's `connect()`, and assert `/run/current-system` and the hostname after reconnecting.
+Running the real `switch` inside the test VM is blocked, and the reason is now known: activation of a foreign system in a test VM tries to **stop the test harness's own mounts**, failing with `Failed to stop nix-store.mount` and `Failed unmounting /nix/store`, and it takes the driver's shell down with it.
+
+Two findings came out of getting that far, one of which was a real product bug:
+
+- **Fixed:** the helper's `runtimeInputs` had no coreutils, so a switch started from a systemd unit (a minimal `PATH`, not an interactive shell) died with `[Errno 2] No such file or directory: 'test'`. It now carries coreutils, gnugrep, gnused and findutils.
+- **Open:** activation cannot proceed because the fixture system does not declare the test VM's `/nix/store`, `/tmp/shared` and `/tmp/xchg` mounts, so switching removes them.
+
+Tried and insufficient: disabling the fixture's bootloader; declaring the same serial consoles; importing the test instrumentation into the fixture so its backdoor service survives; running the switch detached from the driver's shell and reconnecting with `Machine.connect()`.
+
+The next attempt should give the fixture the harness's own mount definitions (from `nixos/lib/qemu-common.nix`), so activation has nothing to unmount, and then assert `/run/current-system` and the hostname after reconnecting. A fallback that avoids the harness entirely is a nested VM: the app and its helper run in a `nixosTest` VM that itself boots a second, ordinary NixOS under qemu and applies to that.
