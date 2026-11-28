@@ -10,6 +10,8 @@ use std::rc::Rc;
 use std::sync::mpsc;
 
 use gtk4::prelude::*;
+use libadwaita as adw;
+use libadwaita::prelude::ActionRowExt;
 
 use crate::config_value::{read_config_value, ConfigValue};
 use crate::desired_state::{DesiredDoc, SettingValue};
@@ -60,6 +62,9 @@ impl Clone for Control {
 /// One setting card rendered with the unified controls (see module doc).
 #[derive(Clone)]
 pub struct SettingCard {
+    /// The row itself: libadwaita draws a preference row natively.
+    row: adw::ActionRow,
+    /// Card wrapper, kept for surfaces that are not preference groups yet.
     card: gtk4::Box,
     /// The settings map key (== NixOS option path).
     pub key: &'static str,
@@ -77,16 +82,16 @@ pub struct SettingCard {
     syncing: Rc<Cell<bool>>,
     /// 'Reset to default': always visible, greyed when no change is stored.
     reset: gtk4::Button,
-    /// Optional dim context under the control.
-    hint: gtk4::Label,
-    /// Dim "(reading the system value…)" note shown until the live read lands.
-    reading: gtk4::Label,
+    /// Context shown with the subtitle (device name systems, read failures).
+    hint_text: RefCell<Option<String>>,
+    /// Dependency reason shown with the subtitle while the enabler is off.
+    dependency_text: RefCell<Option<String>>,
+    /// The row's own subtitle, restored when no note is showing.
+    base_subtitle: String,
     /// Visible while a live read is in flight, so a slow or stuck read shows.
-    spinner: gtk4::Spinner,
+    spinner: adw::Spinner,
     /// Another setting this one only applies under, when that is a switch.
     depends_on: Option<&'static str>,
-    /// "Only applies when ... is on", shown while the dependency is off.
-    depends_note: gtk4::Label,
     /// Whether this card's dependency is currently satisfied.
     dependency_met: Rc<Cell<bool>>,
     /// Whether the card is still awaiting its live value (control insensitive).
@@ -97,65 +102,39 @@ impl SettingCard {
     /// Build the card widget for `spec`. Call [`wire`] to connect handlers and
     /// [`refresh_live_values`] to preselect the mirror-reality live value.
     pub fn new(spec: &Spec) -> SettingCard {
-        let card = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
-        card.add_css_class("card");
-        card.set_margin_top(6);
-        card.set_margin_start(4);
-        card.set_margin_end(4);
-
-        // Title row: heading + info icon carrying the detailed description.
-        let title_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
-        let label = gtk4::Label::new(Some(spec.label));
-        label.set_wrap(true);
-        label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
-        label.add_css_class("heading");
-        label.set_halign(gtk4::Align::Start);
-        title_row.append(&label);
-        let info = gtk4::Label::new(Some("ⓘ"));
-        info.add_css_class("dim-label");
-        info.set_halign(gtk4::Align::Start);
-        info.set_valign(gtk4::Align::Start);
-        info.set_tooltip_text(Some(spec.details));
-        title_row.append(&info);
-        card.append(&title_row);
-
-        // Short summary, above the control.
-        let blurb = gtk4::Label::new(Some(spec.blurb));
-        blurb.set_xalign(0.0);
-        blurb.set_wrap(true);
-        blurb.add_css_class("dim-label");
-        card.append(&blurb);
-
-        // One horizontal row: the control, inline status (capitalised On/Off
-        // for booleans), and the always-visible Reset button.
-        let control_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
-        control_row.set_margin_top(6);
+        // One preference row per setting: title, subtitle, and the control as
+        // a suffix. libadwaita supplies the spacing and the row's identity, so
+        // the card needs no hand-built chrome of its own.
+        let row = adw::ActionRow::builder()
+            .title(spec.label)
+            .subtitle(spec.blurb)
+            .build();
+        row.set_activatable(false);
 
         let mut status: Option<gtk4::Label> = None;
         let reset = gtk4::Button::with_label("Reset to default");
         reset.set_valign(gtk4::Align::Center);
         reset.set_sensitive(false);
+        reset.add_css_class("flat");
 
         let control = match spec.kind {
             ValueKind::Boolean => {
                 let sw = gtk4::Switch::new();
                 sw.set_valign(gtk4::Align::Center);
-                // The switch itself carries no text; the setting name as its
-                // tooltip gives it an accessible identity (naming the toggle
-                // for screen readers and the UI driver).
+                // The switch carries no text; the setting name as its tooltip
+                // gives it an accessible identity for screen readers and the
+                // UI driver.
                 sw.set_tooltip_text(Some(spec.label));
                 // Await the mirror-reality live read before the control is
-                // usable, so a card never appears to change itself on load.
+                // usable, so a row never appears to change itself on load.
                 sw.set_sensitive(false);
-                control_row.append(&sw);
+                row.add_suffix(&sw);
                 let status_label = gtk4::Label::new(Some("Off"));
                 status_label.set_valign(gtk4::Align::Center);
                 status_label.add_css_class("dim-label");
                 status_label.set_tooltip_text(Some("the value that will apply"));
-                // On and Off differ in width; a fixed block keeps the Reset
-                // button on the right from shifting when the toggle flips.
                 status_label.set_width_chars(3);
-                control_row.append(&status_label);
+                row.add_suffix(&status_label);
                 status = Some(status_label);
                 Control::Switch(sw)
             }
@@ -166,68 +145,57 @@ impl SettingCard {
                     combo.append(Some(value), plain);
                 }
                 combo.set_active(Some(0));
-                combo.set_hexpand(true);
+                combo.set_valign(gtk4::Align::Center);
                 combo.set_sensitive(false);
-                control_row.append(&combo);
+                row.add_suffix(&combo);
                 Control::Dropdown(combo)
             }
             ValueKind::Schedule => {
+                let pair = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+                pair.set_valign(gtk4::Align::Center);
                 let frequency = gtk4::ComboBoxText::new();
                 for (value, plain) in settings::SCHEDULE_FREQUENCIES {
                     frequency.append(Some(value), plain);
                 }
                 frequency.set_active_id(Some("daily"));
                 frequency.set_sensitive(false);
-                control_row.append(&frequency);
+                pair.append(&frequency);
                 let time = gtk4::Entry::new();
                 time.set_placeholder_text(Some("04:40"));
                 time.set_width_chars(6);
                 time.set_max_width_chars(6);
                 time.set_sensitive(false);
                 time.set_tooltip_text(Some("Time of day, 24-hour, like 04:40"));
-                control_row.append(&time);
+                pair.append(&time);
+                row.add_suffix(&pair);
                 Control::Schedule { frequency, time }
             }
             ValueKind::String => {
                 let entry = gtk4::Entry::new();
-                entry.set_placeholder_text(Some("(empty = use the system default)"));
-                entry.set_hexpand(true);
+                entry.set_placeholder_text(Some("(use the system default)"));
+                entry.set_valign(gtk4::Align::Center);
+                entry.set_width_chars(18);
                 entry.set_sensitive(false);
-                control_row.append(&entry);
+                row.add_suffix(&entry);
                 Control::Entry(entry)
             }
         };
-        control_row.append(&reset);
-        card.append(&control_row);
 
-        let reading_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-        let spinner = gtk4::Spinner::new();
+        row.add_suffix(&reset);
+        // The long explanation lives behind the info affordance, as before.
+        let info = gtk4::Label::new(Some("ⓘ"));
+        info.add_css_class("dim-label");
+        info.set_tooltip_text(Some(spec.details));
+        row.add_suffix(&info);
+
+        // Shown while the live value is being read, then hidden.
+        let spinner = adw::Spinner::new();
         spinner.set_valign(gtk4::Align::Center);
-        spinner.start();
-        reading_row.append(&spinner);
-        let reading = gtk4::Label::new(Some("(reading the system value…)"));
-        reading.set_wrap(true);
-        reading.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
-        reading.add_css_class("dim-label");
-        reading.set_xalign(0.0);
-        reading_row.append(&reading);
-        card.append(&reading_row);
+        row.add_suffix(&spinner);
 
-        // Optional context under the control (for example the system names a
-        // device name is being chosen from).
-        let hint = gtk4::Label::new(None);
-        hint.add_css_class("dim-label");
-        hint.set_xalign(0.0);
-        hint.set_wrap(true);
-        hint.set_visible(false);
-        card.append(&hint);
-
-        let depends_note = gtk4::Label::new(None);
-        depends_note.add_css_class("dim-label");
-        depends_note.set_xalign(0.0);
-        depends_note.set_wrap(true);
-        depends_note.set_visible(false);
-        card.append(&depends_note);
+        let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        card.add_css_class("card");
+        card.append(&row);
 
         let choices = match spec.kind {
             ValueKind::Choice(options) => options,
@@ -235,6 +203,7 @@ impl SettingCard {
         };
 
         SettingCard {
+            row,
             card,
             key: spec.key,
             control,
@@ -244,14 +213,27 @@ impl SettingCard {
             live_str: RefCell::new(None),
             syncing: Rc::new(Cell::new(false)),
             reset,
-            hint,
-            reading,
             spinner,
+            hint_text: RefCell::new(None),
+            dependency_text: RefCell::new(None),
+            base_subtitle: spec.blurb.to_string(),
             depends_on: spec.depends_on,
-            depends_note,
             dependency_met: Rc::new(Cell::new(true)),
             loading: Rc::new(Cell::new(true)),
         }
+    }
+
+    /// Compose the subtitle from the blurb plus any note that applies, so the
+    /// row keeps exactly one line of secondary text.
+    fn refresh_subtitle(&self) {
+        let mut parts = vec![self.base_subtitle.clone()];
+        if let Some(hint) = self.hint_text.borrow().as_ref() {
+            parts.push(hint.clone());
+        }
+        if let Some(dep) = self.dependency_text.borrow().as_ref() {
+            parts.push(dep.clone());
+        }
+        self.row.set_subtitle(&parts.join(" · "));
     }
 
     /// The setting this card only applies under, when it has one.
@@ -273,21 +255,16 @@ impl SettingCard {
 
     /// Show (or clear) the dim context line under the control.
     pub fn set_hint(&self, text: Option<&str>) {
-        match text {
-            Some(text) => {
-                self.hint.set_text(text);
-                self.hint.set_visible(true);
-            }
-            None => self.hint.set_visible(false),
-        }
+        *self.hint_text.borrow_mut() = text.map(str::to_string);
+        self.refresh_subtitle();
     }
 
     /// Enable or grey this card according to its dependency.
     pub fn set_dependency_met(&self, met: bool, enabler_label: &str) {
         self.dependency_met.set(met);
-        self.depends_note.set_visible(!met);
-        self.depends_note
-            .set_text(&format!("Only applies when {enabler_label} is on."));
+        *self.dependency_text.borrow_mut() =
+            (!met).then(|| format!("Only applies when {enabler_label} is on."));
+        self.refresh_subtitle();
         if met {
             if !self.loading.get() {
                 self.set_control_sensitive(true);
@@ -315,14 +292,15 @@ impl SettingCard {
         if !self.loading.replace(false) {
             return;
         }
-        self.spinner.stop();
+        self.spinner.set_visible(false);
         self.set_control_sensitive(self.dependency_met.get());
     }
 
     /// Release the control and drop the reading note: the live value is known.
     fn set_loaded(&self) {
         self.release_control();
-        self.reading.set_visible(false);
+        *self.hint_text.borrow_mut() = None;
+        self.refresh_subtitle();
     }
 
     /// The built card widget, for appending into a page.
@@ -387,9 +365,9 @@ impl SettingCard {
                 if let Some(status_label) = &self.status {
                     status_label.set_text("—");
                 }
-                self.reading
-                    .set_text(&format!("Could not read the system value: {reason}"));
-                self.reading.add_css_class("warning");
+                *self.hint_text.borrow_mut() =
+                    Some(format!("Could not read the system value: {reason}"));
+                self.refresh_subtitle();
                 // Keep the note visible; only the wait is over.
                 self.release_control();
                 return;
@@ -598,7 +576,7 @@ impl SettingCard {
         let syncing = self.syncing.clone();
         let status = self.status.clone();
         let reset = self.reset.clone();
-        let hint = self.hint.clone();
+        let card = self.clone();
         let desired = desired.clone();
         let save = save.clone();
         let button = reset.clone();
@@ -619,12 +597,11 @@ impl SettingCard {
             // an empty box looks like "no value" when the system has one.
             match live_str.borrow().clone() {
                 Some(live) if !live.is_empty() && !matches!(&control, Control::Switch(_)) => {
-                    hint.set_text(
+                    card.set_hint(Some(
                         "This is your system's own value; nix-pilot does not override it.",
-                    );
-                    hint.set_visible(true);
+                    ));
                 }
-                _ => hint.set_visible(false),
+                _ => card.set_hint(None),
             }
             if let Some(status_label) = &status {
                 let on = settings::stored_bool(&desired.borrow().settings, key)
