@@ -451,20 +451,25 @@ def atspi_to_units(root: Atspi.Accessible) -> List[Unit]:
     units = []
     uid = 0
 
-    def walk(acc: Atspi.Accessible, parent_window: Optional[Atspi.Accessible] = None):
+    def walk(
+        acc: Atspi.Accessible,
+        parent_window: Optional[Atspi.Accessible] = None,
+        in_scroll: bool = False,
+    ):
         nonlocal uid
         try:
             role_name = acc.get_role_name()
             name = acc.get_name() or ""
         except Exception:
             return
+        here_scroll = in_scroll or role_name.lower() in ("scroll pane", "viewport")
 
         # Only include widget kinds that geom_dump classifies
         kind = _classify_role(role_name)
         if kind is None:
             # Still recurse into children
             for child in _iter_children(acc):
-                walk(child, parent_window)
+                walk(child, parent_window, here_scroll)
             return
 
         # Get geometry
@@ -481,7 +486,7 @@ def atspi_to_units(root: Atspi.Accessible) -> List[Unit]:
         # Skip zero-size or unrealized
         if w <= 0 or h <= 0:
             for child in _iter_children(acc):
-                walk(child, parent_window)
+                walk(child, parent_window, here_scroll)
             return
 
         # Get states
@@ -529,11 +534,12 @@ def atspi_to_units(root: Atspi.Accessible) -> List[Unit]:
             visible=visible,
             sensitive=sensitive,
             focused=focused,
+            scrollable=here_scroll,
         ))
         uid += 1
 
         for child in _iter_children(acc):
-            walk(child, parent_window)
+            walk(child, parent_window, here_scroll)
 
     walk(root)
     return units

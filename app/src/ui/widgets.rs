@@ -51,6 +51,8 @@ pub fn entry_row(e: &IndexEntry) -> gtk4::ListBoxRow {
     boxv.set_margin_end(10);
 
     let title = gtk4::Label::new(None);
+    title.set_wrap(true);
+    title.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
     title.set_xalign(0.0);
     let version = e.version.clone().unwrap_or_default();
     title.set_markup(&format!(
@@ -63,6 +65,8 @@ pub fn entry_row(e: &IndexEntry) -> gtk4::ListBoxRow {
 
     if let Some(d) = &e.description {
         let desc = gtk4::Label::new(Some(d));
+        desc.set_wrap(true);
+        desc.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         desc.set_xalign(0.0);
         desc.set_wrap(false);
         desc.set_ellipsize(gtk4::pango::EllipsizeMode::End);
@@ -86,6 +90,8 @@ pub fn setting_row(spec: &crate::settings::Spec) -> gtk4::ListBoxRow {
     boxv.set_margin_end(10);
 
     let title = gtk4::Label::new(None);
+    title.set_wrap(true);
+    title.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
     title.set_xalign(0.0);
     title.set_markup(&format!(
         "<b>{}</b>  <span size='small'>setting</span>",
@@ -94,6 +100,8 @@ pub fn setting_row(spec: &crate::settings::Spec) -> gtk4::ListBoxRow {
     boxv.append(&title);
 
     let blurb = gtk4::Label::new(Some(spec.blurb));
+    blurb.set_wrap(true);
+    blurb.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
     blurb.set_xalign(0.0);
     blurb.set_wrap(false);
     blurb.set_ellipsize(gtk4::pango::EllipsizeMode::End);
@@ -109,6 +117,8 @@ pub fn setting_row(spec: &crate::settings::Spec) -> gtk4::ListBoxRow {
 pub fn group_header_row(label: &str, count: usize) -> gtk4::ListBoxRow {
     let s = if count == 1 { "" } else { "s" };
     let l = gtk4::Label::new(None);
+    l.set_wrap(true);
+    l.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
     l.set_xalign(0.0);
     l.set_margin_top(12);
     l.set_margin_start(10);
@@ -129,6 +139,8 @@ pub fn group_header_row(label: &str, count: usize) -> gtk4::ListBoxRow {
 pub fn meta_row(key: &str, value: &str) -> gtk4::Box {
     let h = gtk4::Box::new(gtk4::Orientation::Horizontal, 16);
     let k = gtk4::Label::new(Some(key));
+    k.set_wrap(true);
+    k.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
     k.set_xalign(0.0);
     k.set_width_chars(14);
     k.add_css_class("dim-label");

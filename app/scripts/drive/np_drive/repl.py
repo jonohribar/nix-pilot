@@ -232,6 +232,7 @@ np-drive commands:
   assert page:<id>         Assert current page equals id
   assert units == N        Assert total unit count equals N
   assert none-unnamed      Assert no unnamed interactive units
+  assert none-clipped      Assert every interactive unit is reachable
   shell <cmd>              Run shell command, print output
   shell-assert <cmd>       Run shell command, fail if non-zero exit
   fail <message>           Stop scenario with message
@@ -592,6 +593,23 @@ np-drive commands:
             except ValueError:
                 print("ASSERT FAIL: Invalid units count")
                 return False
+
+        elif assertion == "none-clipped":
+            # Nothing may be unreachable: every visible interactive unit is
+            # either on screen or inside a scroll area that can reveal it.
+            unreachable = [
+                u for u in snap.units
+                if u.is_interactive and u.visible
+                and not u.is_reachable(snap.window_w, snap.window_h)
+            ]
+            if not unreachable:
+                print("ASSERT OK: every interactive unit is reachable")
+                return True
+            print(
+                f"ASSERT FAIL: {len(unreachable)} unreachable units: "
+                + ", ".join(f"{u.id}:{u.name or u.role}" for u in unreachable[:6])
+            )
+            return False
 
         elif assertion == "none-unnamed":
             unnamed = [

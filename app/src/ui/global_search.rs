@@ -64,6 +64,8 @@ impl GlobalSearch {
     pub fn new() -> GlobalSearch {
         let entry = gtk4::SearchEntry::new();
         let summary = gtk4::Label::new(None);
+        summary.set_wrap(true);
+        summary.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         summary.set_xalign(0.0);
         summary.add_css_class("dim-label");
         let listbox = gtk4::ListBox::new();

@@ -27,6 +27,8 @@ class Unit:
     visible: bool
     sensitive: bool
     focused: bool
+    # Whether a scrolling ancestor can bring this unit into view.
+    scrollable: bool = False
 
     @property
     def center(self) -> tuple[int, int]:
@@ -56,6 +58,10 @@ class Unit:
         """Check if the unit is entirely outside the window rect."""
         return (self.x + self.w <= 0 or self.x >= window_w or
                 self.y + self.h <= 0 or self.y >= window_h)
+
+    def is_reachable(self, window_w: int, window_h: int) -> bool:
+        """On screen, or inside a scroll area that can bring it on screen."""
+        return not self.is_offscreen(window_w, window_h) or self.scrollable
 
     def is_effectively_visible(self, window_w: int, window_h: int) -> bool:
         """Whether the unit is really on screen.
@@ -185,6 +191,7 @@ def parse_snapshot(json_text: str) -> Snapshot:
             visible=u["visible"],
             sensitive=u["sensitive"],
             focused=u["focused"],
+            scrollable=u.get("scrollable", False),
         ))
 
     return Snapshot(

@@ -485,6 +485,8 @@ fn category_page(title: &str) -> gtk4::Box {
     let page = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     page.set_vexpand(true);
     let heading = gtk4::Label::new(Some(title));
+    heading.set_wrap(true);
+    heading.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
     heading.add_css_class("title-2");
     heading.set_xalign(0.0);
     page.append(&heading);
@@ -507,6 +509,8 @@ fn refresh_accounts(container: &gtk4::Box, desired: &Rc<RefCell<DesiredDoc>>, sa
             text.push_str(" (administrator)");
         }
         let label = gtk4::Label::new(Some(&text));
+        label.set_wrap(true);
+        label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         label.set_hexpand(true);
         label.set_xalign(0.0);
         let remove = gtk4::Button::with_label("Remove");

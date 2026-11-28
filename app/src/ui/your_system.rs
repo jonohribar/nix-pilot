@@ -34,6 +34,8 @@ impl YourSystemPage {
         page.set_margin_end(28);
 
         let heading = gtk4::Label::new(Some("Your system"));
+        heading.set_wrap(true);
+        heading.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         heading.add_css_class("title-2");
         heading.set_xalign(0.0);
         page.append(&heading);
@@ -118,6 +120,8 @@ impl YourSystemPage {
                 "Nothing chosen yet — add packages from the store, or change a \
                  setting in Settings.",
             ));
+            l.set_wrap(true);
+            l.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
             l.set_xalign(0.0);
             l.add_css_class("dim-label");
             self.list.append(&l);
@@ -150,6 +154,8 @@ impl YourSystemPage {
                 let boxed = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
                 let head = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
                 let label_w = gtk4::Label::new(Some(&label));
+                label_w.set_wrap(true);
+                label_w.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
                 label_w.add_css_class("heading");
                 label_w.set_xalign(0.0);
                 head.append(&label_w);
@@ -160,6 +166,8 @@ impl YourSystemPage {
                     info.set_tooltip_text(Some(s.details));
                     head.append(&info);
                     let value_w = gtk4::Label::new(Some(&value_text));
+                    value_w.set_wrap(true);
+                    value_w.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
                     value_w.set_halign(gtk4::Align::End);
                     value_w.set_hexpand(true);
                     value_w.set_xalign(1.0);
@@ -173,6 +181,8 @@ impl YourSystemPage {
                     boxed.append(&blurb_w);
                 } else {
                     let value_w = gtk4::Label::new(Some(&value_text));
+                    value_w.set_wrap(true);
+                    value_w.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
                     value_w.set_halign(gtk4::Align::End);
                     value_w.set_hexpand(true);
                     value_w.set_xalign(1.0);
@@ -186,10 +196,14 @@ impl YourSystemPage {
                 // Packages: a single-line row (no summary or value wording).
                 let boxed = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
                 let label_w = gtk4::Label::new(Some(&label));
+                label_w.set_wrap(true);
+                label_w.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
                 label_w.set_xalign(0.0);
                 label_w.set_hexpand(true);
                 label_w.set_ellipsize(gtk4::pango::EllipsizeMode::End);
                 let scope_w = gtk4::Label::new(Some(&scope));
+                scope_w.set_wrap(true);
+                scope_w.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
                 scope_w.add_css_class("dim-label");
                 boxed.append(&label_w);
                 boxed.append(&scope_w);

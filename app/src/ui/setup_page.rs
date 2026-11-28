@@ -37,6 +37,8 @@ impl SetupPage {
         page.set_width_request(720);
 
         let title = gtk4::Label::new(Some("Set up nix-pilot"));
+        title.set_wrap(true);
+        title.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         title.add_css_class("title-2");
         title.set_halign(gtk4::Align::Start);
         page.append(&title);

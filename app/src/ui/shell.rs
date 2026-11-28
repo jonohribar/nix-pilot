@@ -28,14 +28,20 @@ fn wire_search_shortcut(search: &gtk4::SearchEntry, window: &gtk4::ApplicationWi
     window.add_controller(keys);
 }
 
-/// Wrap a page root in a vertical scrolled window so content taller than the
-/// window (Settings home, Updates with its upkeep cards, the recipe list) is
-/// reachable by scrolling rather than clipped off-screen.
+/// Wrap a page root in a scrolled window so content larger than the window
+/// (Settings home, Updates with its upkeep cards, the recipe list) is reachable
+/// by scrolling rather than clipped off-screen.
+///
+/// Both directions scroll. Clipping an axis is never acceptable: a child that
+/// will not shrink would otherwise put its controls permanently out of reach,
+/// which is a whole-page failure where a scrollbar is a mild annoyance.
 fn scrolled_page(child: &impl IsA<gtk4::Widget>) -> gtk4::ScrolledWindow {
     gtk4::ScrolledWindow::builder()
         .child(child)
         .vexpand(true)
-        .hscrollbar_policy(gtk4::PolicyType::Never)
+        .hexpand(true)
+        .hscrollbar_policy(gtk4::PolicyType::Automatic)
+        .vscrollbar_policy(gtk4::PolicyType::Automatic)
         .build()
 }
 
@@ -118,12 +124,16 @@ fn nav_item(
     b.set_halign(gtk4::Align::Fill);
     let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
     let l = gtk4::Label::new(Some(label));
+    l.set_wrap(true);
+    l.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
     l.set_halign(gtk4::Align::Start);
     l.set_xalign(0.0);
     l.set_hexpand(true);
     row.append(&l);
     let trailing_label = trailing.map(|text| {
         let t = gtk4::Label::new(Some(text));
+        t.set_wrap(true);
+        t.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         t.add_css_class("dim-label");
         t.set_margin_start(6);
         t.set_halign(gtk4::Align::End);
@@ -358,6 +368,8 @@ fn build_sidebar(inputs: SidebarInputs<'_>) -> Sidebar {
     // sidebar (under a section header) and selects the category page shown on
     // the right, so there is no drill-in or hidden second level.
     let settings_head = gtk4::Label::new(Some("Settings"));
+    settings_head.set_wrap(true);
+    settings_head.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
     settings_head.add_css_class("dim-label");
     settings_head.add_css_class("nav-section");
     settings_head.set_xalign(0.0);
@@ -662,7 +674,7 @@ pub fn run(
     stack.add_named(&scrolled_page(&global.page), Some("global-search"));
     // Tall surfaces scroll; a plain Box would push content below the window
     // edge with no way to reach it. Wrap them so everything is shown.
-    stack.add_named(&scrolled_page(&updates.page), Some("updates"));
+    stack.add_named(&updates.root, Some("updates"));
     stack.add_named(&scrolled_page(&settings.page), Some("settings"));
     stack.add_named(&scrolled_page(&your_system.page), Some("your-system"));
     // First-run: until the user's config references nix-pilot, the setup

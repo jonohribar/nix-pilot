@@ -215,7 +215,10 @@ Actions:
 
 Assertions (the step runner stops on failure):
 - `assert unit:<name>` / `hidden:<name>` / `text:<substring>` /
-  `page:<id>` / `units == N` / `none-unnamed`.
+  `page:<id>` / `units == N` / `none-unnamed` / `none-clipped`.
+- `none-clipped` enforces the reachability rule: every visible interactive
+  unit is either on screen or inside a scrolling area that can reveal it.
+  No control may be clipped away at any window size.
 - `shell <cmd>` — run a command, print output (integration checks).
 - `shell-assert <cmd>` — fail unless the command exits 0.
 - `fail <message>` — stop with a message.

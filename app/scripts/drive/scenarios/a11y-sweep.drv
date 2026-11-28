@@ -7,10 +7,12 @@
 # Launch: np-drive --app ./target/debug/nix-pilot-app --config-dir /tmp/np-drive-fixture scenarios/a11y-sweep.drv
 assert page:setup
 assert none-unnamed
+assert none-clipped
 open packages
 wait 1
 assert page:list
 assert none-unnamed
+assert none-clipped
 # Every Settings category must be fully named (the two-column router reaches
 # them individually through the sidebar; Settings itself is not a page).
 open system
@@ -45,8 +47,10 @@ open updates
 wait 1
 assert page:updates
 assert none-unnamed
+assert none-clipped
 open your-system
 wait 1
 assert page:your-system
 assert none-unnamed
+assert none-clipped
 summary

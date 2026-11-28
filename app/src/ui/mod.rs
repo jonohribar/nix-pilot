@@ -75,7 +75,7 @@ mod tree_probe {
         let your_system = super::your_system::YourSystemPage::new(&account, package_names);
 
         let s = all_text(&settings.page);
-        let u = all_text(&updates.page);
+        let u = all_text(&updates.root);
         let y = all_text(&your_system.page);
 
         // Updates is a top-level sidebar surface only: the Settings

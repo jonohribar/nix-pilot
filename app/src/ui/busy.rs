@@ -29,6 +29,8 @@ impl BusyIndicator {
         spinner.set_size_request(20, 20);
         widget.append(&spinner);
         let label = gtk4::Label::new(None);
+        label.set_wrap(true);
+        label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         label.set_xalign(0.0);
         label.add_css_class("dim-label");
         widget.append(&label);

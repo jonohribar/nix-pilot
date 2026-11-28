@@ -29,6 +29,8 @@ fn generation_row(gen: &generation::GenerationInfo, now: u64) -> gtk4::ListBoxRo
         day
     };
     let l = gtk4::Label::new(Some(&text));
+    l.set_wrap(true);
+    l.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
     l.set_xalign(0.0);
     if gen.current {
         l.add_css_class("heading");
@@ -64,8 +66,9 @@ fn show_older_rows(older: &[generation::GenerationInfo], now: u64) -> gtk4::List
 
 /// Review, prepare, and (when enabled) apply desired system changes.
 pub struct UpdatesPage {
-    /// Root widget for the Updates surface.
-    pub page: gtk4::Box,
+    /// Root widget for the Updates surface: scrolling content plus a fixed
+    /// action footer.
+    pub root: gtk4::Box,
     step_label: gtk4::Label,
     busy: busy::BusyIndicator,
     step: Rc<RefCell<TxStep>>,
@@ -393,6 +396,8 @@ fn render_prepare_result(
 
 fn append_result_row(list: &gtk4::ListBox, text: &str, technical: bool) {
     let label = gtk4::Label::new(Some(text));
+    label.set_wrap(true);
+    label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
     label.set_xalign(0.0);
     if technical {
         label.add_css_class("monospace");
@@ -429,12 +434,16 @@ impl UpdatesPage {
         page.set_margin_end(28);
 
         let heading = gtk4::Label::new(Some("Updates"));
+        heading.set_wrap(true);
+        heading.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         heading.add_css_class("title-2");
         heading.set_xalign(0.0);
         page.append(&heading);
 
         let step = Rc::new(RefCell::new(TxStep::Ready));
         let step_label = gtk4::Label::new(Some(TxStep::Ready.label()));
+        step_label.set_wrap(true);
+        step_label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         step_label.set_xalign(0.0);
         step_label.add_css_class("dim-label");
 
@@ -614,8 +623,6 @@ impl UpdatesPage {
         buttons.set_halign(gtk4::Align::End);
         buttons.append(&build_btn);
         buttons.append(&apply_btn);
-        page.append(&buttons);
-
         // Stated reason when Apply cannot be used, so a greyed button is never
         // unexplained.
         let apply_note = gtk4::Label::new(None);
@@ -623,7 +630,27 @@ impl UpdatesPage {
         apply_note.set_wrap(true);
         apply_note.add_css_class("dim-label");
         apply_note.set_visible(false);
-        page.append(&apply_note);
+
+        // The buttons sit in a footer, outside the scrolling column, so they
+        // stay reachable whatever the window size or scroll position.
+        let footer = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+        footer.set_margin_top(8);
+        footer.set_margin_bottom(12);
+        footer.set_margin_start(28);
+        footer.set_margin_end(28);
+        footer.append(&apply_note);
+        footer.append(&buttons);
+
+        let scroll = gtk4::ScrolledWindow::builder()
+            .child(&page)
+            .vexpand(true)
+            .hexpand(true)
+            .hscrollbar_policy(gtk4::PolicyType::Automatic)
+            .vscrollbar_policy(gtk4::PolicyType::Automatic)
+            .build();
+        let root = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        root.append(&scroll);
+        root.append(&footer);
 
         // boot-recovery help (failure-and-recovery.md): ships before any failure
         let recover_card = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
@@ -643,7 +670,7 @@ impl UpdatesPage {
         page.append(&recover_card);
 
         UpdatesPage {
-            page,
+            root,
             step_label,
             busy,
             step,
@@ -721,6 +748,8 @@ impl UpdatesPage {
         let gens = generation::list_generations();
         if gens.is_empty() {
             let l = gtk4::Label::new(Some("No system versions could be read on this computer."));
+            l.set_wrap(true);
+            l.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
             l.set_xalign(0.0);
             l.add_css_class("dim-label");
             self.gens_list.append(&l);
@@ -793,6 +822,8 @@ impl UpdatesPage {
                 "No package changes — your stored settings apply with the next update."
             };
             let l = gtk4::Label::new(Some(message));
+            l.set_wrap(true);
+            l.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
             l.set_xalign(0.0);
             l.add_css_class("dim-label");
             self.queue_list.append(&l);
@@ -807,6 +838,8 @@ impl UpdatesPage {
                     PackageScope::User => "user",
                 }
             )));
+            l.set_wrap(true);
+            l.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
             l.set_xalign(0.0);
             let row = gtk4::ListBoxRow::new();
             row.set_selectable(false);

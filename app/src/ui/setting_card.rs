@@ -104,6 +104,8 @@ impl SettingCard {
         // Title row: heading + info icon carrying the detailed description.
         let title_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
         let label = gtk4::Label::new(Some(spec.label));
+        label.set_wrap(true);
+        label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         label.add_css_class("heading");
         label.set_halign(gtk4::Align::Start);
         title_row.append(&label);
@@ -202,6 +204,8 @@ impl SettingCard {
         spinner.start();
         reading_row.append(&spinner);
         let reading = gtk4::Label::new(Some("(reading the system value…)"));
+        reading.set_wrap(true);
+        reading.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         reading.add_css_class("dim-label");
         reading.set_xalign(0.0);
         reading_row.append(&reading);
