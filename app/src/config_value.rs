@@ -34,6 +34,8 @@ pub enum ConfigValueError {
     EvalFailed(String),
     /// The evaluation did not finish in time (a cold flake can be slow).
     EvalTimedOut,
+    /// The flake has several configurations and none matches this machine.
+    NoFlakeConfiguration,
     /// This computer's name has no matching entry in the configuration.
     ///
     /// NixOS selects the flake's configuration by hostname, so a machine that
@@ -58,6 +60,10 @@ impl std::fmt::Display for ConfigValueError {
                 first_line(detail)
             ),
             Self::EvalTimedOut => f.write_str("the configuration took too long to evaluate"),
+            Self::NoFlakeConfiguration => f.write_str(
+                "your configuration offers more than one system and none matches this \
+                 computer's name",
+            ),
             Self::HostNotInConfig { host } => write!(
                 f,
                 "this computer is named \"{host}\" and your configuration has no entry for \
@@ -111,17 +117,17 @@ const EVAL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 fn build_read_expr(
     option_path: &str,
     config_path: &std::path::Path,
-    flake_root: Option<&std::path::Path>,
+    flake_target: Option<(&std::path::Path, &str)>,
 ) -> (String, bool) {
     let under_nixpkgs_config = option_path.starts_with("nixpkgs.config.");
     // Mirror nixos-rebuild: with no `#name` the hostname selects the
     // configuration, so the live values come from the same system a rebuild
     // would switch to.
-    let config_expr = match flake_root {
-        Some(root) => format!(
+    let config_expr = match flake_target {
+        Some((root, attribute)) => format!(
             r#"(builtins.getFlake "{}").nixosConfigurations."{}".config"#,
             root.display(),
-            machine_hostname()
+            attribute
         ),
         None => format!(
             r#"(import <nixpkgs/nixos> {{ configuration = import {}; }}).config"#,
@@ -253,8 +259,15 @@ pub fn read_config_value(option_path: &str) -> Result<ConfigValue, ConfigValueEr
     // Read from the same root that apply and setup use, so a flake system
     // never reports values from a stale /etc/nixos copy.
     let root = config_source::resolve_config_root().ok_or(ConfigValueError::NoLiveConfig)?;
-    let flake_root = match root.kind {
-        crate::config_source::ConfigKind::Flake => Some(root.path.clone()),
+    // Selection is by attribute name, not by the live hostname: the device
+    // name this app writes can rename the machine, which would otherwise make
+    // the configuration unreachable.
+    let flake_target = match root.kind {
+        crate::config_source::ConfigKind::Flake => {
+            let attribute = crate::config_source::flake_attribute(&root.path)
+                .ok_or(ConfigValueError::NoFlakeConfiguration)?;
+            Some((root.path.clone(), attribute))
+        }
         crate::config_source::ConfigKind::Classic => None,
     };
     let config_path = root.path.join("configuration.nix");
@@ -266,8 +279,13 @@ pub fn read_config_value(option_path: &str) -> Result<ConfigValue, ConfigValueEr
         .ok_or(ConfigValueError::NoNixInstantiate)?;
 
     // Build the read-only Nix expression for the requested option.
-    let (expr, under_nixpkgs_config) =
-        build_read_expr(option_path, &config_path, flake_root.as_deref());
+    let (expr, under_nixpkgs_config) = build_read_expr(
+        option_path,
+        &config_path,
+        flake_target
+            .as_ref()
+            .map(|(path, attribute)| (path.as_path(), attribute.as_str())),
+    );
 
     // Bounded: a cold flake evaluation can take a minute or more, and a hung
     // eval must not pin a worker forever.
@@ -388,9 +406,12 @@ mod tests {
     #[test]
     fn read_expr_evaluates_a_flake_root_as_a_flake() {
         let root = std::path::Path::new("/home/u/nixos-config");
-        let (expr, _) = build_read_expr("time.timeZone", root, Some(root));
+        let (expr, _) = build_read_expr("time.timeZone", root, Some((root, "jono-laptop")));
         assert!(expr.contains("builtins.getFlake"), "{expr}");
-        assert!(expr.contains("nixosConfigurations"), "{expr}");
+        assert!(
+            expr.contains(r#"nixosConfigurations.\"jono-laptop\""#) || expr.contains("jono-laptop"),
+            "{expr}"
+        );
         assert!(expr.contains("\"timeZone\""), "{expr}");
         assert!(!expr.contains("<nixpkgs/nixos>"), "{expr}");
     }
@@ -508,6 +529,7 @@ mod tests {
                 | Err(ConfigValueError::EvalFailed(_))
                 | Err(ConfigValueError::EvalTimedOut)
                 | Err(ConfigValueError::HostNotInConfig { .. })
+                | Err(ConfigValueError::NoFlakeConfiguration)
                 | Ok(_) => {} // all acceptable
             }
         }

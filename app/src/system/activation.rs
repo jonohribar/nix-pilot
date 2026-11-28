@@ -64,7 +64,7 @@ pub fn activate(action: ActivateAction, doc: &DesiredDoc, timeout: Duration) -> 
     }
     match action {
         ActivateAction::Switch => activate_switch(doc, timeout),
-        ActivateAction::Rollback => run_via_helper(action, None, timeout),
+        ActivateAction::Rollback => run_via_helper(action, None, None, timeout),
     }
 }
 
@@ -83,15 +83,27 @@ fn activate_switch(doc: &DesiredDoc, timeout: Duration) -> ActivateResult {
             log: error.log(),
         };
     }
-    run_via_helper(ActivateAction::Switch, Some(&root.path), timeout)
+    let attribute = match root.kind {
+        crate::config_source::ConfigKind::Flake => {
+            crate::config_source::flake_attribute(&root.path)
+        }
+        crate::config_source::ConfigKind::Classic => None,
+    };
+    run_via_helper(
+        ActivateAction::Switch,
+        Some(&root.path),
+        attribute.as_deref(),
+        timeout,
+    )
 }
 
 fn run_via_helper(
     action: ActivateAction,
     config_dir: Option<&Path>,
+    flake_attribute: Option<&str>,
     timeout: Duration,
 ) -> ActivateResult {
-    match helper::run_action(action.helper_action(), config_dir, timeout) {
+    match helper::run_action(action.helper_action(), config_dir, flake_attribute, timeout) {
         Ok(output) => {
             let ok = output.status.success();
             let note = if ok {

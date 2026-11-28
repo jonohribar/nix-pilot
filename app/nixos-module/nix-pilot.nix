@@ -36,7 +36,13 @@ let
         switch)
           require_config_dir "$@"
           if [ -f "$2/flake.nix" ]; then
-            nixos-rebuild switch --flake "$2"
+            # The configuration is named explicitly so a renamed machine still
+            # switches the right one; older callers pass no attribute.
+            if [ $# -ge 3 ] && [ -n "$3" ]; then
+              nixos-rebuild switch --flake "$2#$3"
+            else
+              nixos-rebuild switch --flake "$2"
+            fi
           else
             nixos-rebuild switch -I "nixos-config=$2/configuration.nix"
           fi

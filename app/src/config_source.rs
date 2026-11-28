@@ -207,3 +207,101 @@ mod tests {
         std::env::remove_var(CONFIG_ROOT_ENV);
     }
 }
+
+/// Pick the `nixosConfigurations` attribute to drive.
+///
+/// NixOS selects by machine hostname, which breaks as soon as the machine is
+/// renamed — and this app can rename it, through the device-name setting that
+/// writes `networking.hostName`. Prefer the hostname when it exists, and
+/// otherwise fall back to the only configuration, which covers the normal
+/// one-machine flake. Several configurations with no matching name is
+/// genuinely ambiguous, so it reports nothing and the caller explains it.
+pub fn choose_attribute(hostname: &str, attributes: &[String]) -> Option<String> {
+    if attributes.iter().any(|name| name == hostname) {
+        return Some(hostname.to_string());
+    }
+    match attributes {
+        [only] => Some(only.clone()),
+        _ => None,
+    }
+}
+
+/// The flake's configuration attribute, resolved once per root per process.
+pub fn flake_attribute(root: &Path) -> Option<String> {
+    use std::sync::Mutex;
+    static CACHE: Mutex<Option<(std::path::PathBuf, Option<String>)>> = Mutex::new(None);
+    if let Ok(cache) = CACHE.lock() {
+        if let Some((cached_root, name)) = cache.as_ref() {
+            if cached_root == root {
+                return name.clone();
+            }
+        }
+    }
+    let name = query_flake_attributes(root)
+        .and_then(|attributes| choose_attribute(&machine_hostname(), &attributes));
+    if let Ok(mut cache) = CACHE.lock() {
+        *cache = Some((root.to_path_buf(), name.clone()));
+    }
+    name
+}
+
+/// The names under the flake's `nixosConfigurations`, if it evaluates.
+fn query_flake_attributes(root: &Path) -> Option<Vec<String>> {
+    let expr = format!(
+        r#"builtins.attrNames (builtins.getFlake "{}").nixosConfigurations"#,
+        root.display()
+    );
+    let output = crate::process::run(
+        std::process::Command::new("nix-instantiate")
+            .args(["--eval", "--strict", "--json", "-E", &expr]),
+        std::time::Duration::from_secs(120),
+    )
+    .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    serde_json::from_str::<Vec<String>>(&output.stdout).ok()
+}
+
+/// Machine hostname as the kernel reports it.
+fn machine_hostname() -> String {
+    std::fs::read_to_string("/proc/sys/kernel/hostname")
+        .map(|name| name.trim().to_string())
+        .ok()
+        .filter(|name| !name.is_empty())
+        .or_else(|| std::env::var("HOSTNAME").ok())
+        .unwrap_or_else(|| "default".to_string())
+}
+
+#[cfg(test)]
+mod attribute_tests {
+    use super::*;
+
+    fn names(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn a_renamed_machine_still_selects_the_single_configuration() {
+        // The regression: the machine was renamed to jono-laptop-pilot while
+        // the flake still defined jono-laptop, so nothing resolved.
+        assert_eq!(
+            choose_attribute("jono-laptop-pilot", &names(&["jono-laptop"])),
+            Some("jono-laptop".to_string())
+        );
+    }
+
+    #[test]
+    fn a_matching_hostname_wins_when_several_exist() {
+        assert_eq!(
+            choose_attribute("work", &names(&["home", "work"])),
+            Some("work".to_string())
+        );
+    }
+
+    #[test]
+    fn several_configurations_and_no_match_is_ambiguous() {
+        assert_eq!(choose_attribute("laptop", &names(&["home", "work"])), None);
+        assert_eq!(choose_attribute("laptop", &names(&[])), None);
+    }
+}

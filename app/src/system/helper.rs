@@ -97,6 +97,7 @@ fn find_helper() -> Option<PathBuf> {
 pub(super) fn run_action(
     action: HelperAction,
     config_dir: Option<&Path>,
+    flake_attribute: Option<&str>,
     timeout: Duration,
 ) -> Result<Output, HelperError> {
     if std::env::var_os("NIX_PILOT_ALLOW_SWITCH").is_none() {
@@ -107,6 +108,11 @@ pub(super) fn run_action(
     command.arg(helper).arg(action.subcommand());
     if let Some(dir) = config_dir {
         command.arg(dir);
+    }
+    // The configuration name travels with the switch so a renamed machine
+    // still switches the right one.
+    if let Some(attribute) = flake_attribute {
+        command.arg(attribute);
     }
     process::run(&mut command, timeout).map_err(HelperError::Process)
 }
@@ -149,7 +155,7 @@ mod tests {
         std::env::remove_var("NIX_PILOT_ALLOW_SWITCH");
         assert!(!can_activate());
         assert!(matches!(
-            run_action(HelperAction::Switch, None, Duration::from_secs(1)),
+            run_action(HelperAction::Switch, None, None, Duration::from_secs(1)),
             Err(HelperError::Disabled)
         ));
     }

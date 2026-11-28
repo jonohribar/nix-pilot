@@ -80,8 +80,13 @@ pub fn build_user_config(root: &ConfigRoot, dry: bool, timeout: Duration) -> Can
     command.arg(if dry { "dry-build" } else { "build" });
     match root.kind {
         ConfigKind::Flake => {
-            // Without a `#name`, nixos-rebuild selects the machine hostname.
-            command.arg("--flake").arg(&root.path);
+            // Name the configuration explicitly. Relying on the hostname means
+            // a renamed machine (which this app can do) cannot build.
+            let target = match crate::config_source::flake_attribute(&root.path) {
+                Some(attribute) => format!("{}#{attribute}", root.path.display()),
+                None => root.path.display().to_string(),
+            };
+            command.arg("--flake").arg(target);
         }
         ConfigKind::Classic => {
             let config = root.path.join("configuration.nix");
