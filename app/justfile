@@ -31,6 +31,12 @@ wireframes *states: build
 vm-smoke:
     nix-build ./vm-test.nix --no-out-link
 
+# The privileged contract as a nixosTest: the module installs its policy, the
+# helper advertises its interface version, and a fixture flake builds by name
+# offline (docs/design/vm-testing.md phase 3; see the doc for the blocker).
+vm-contract:
+    nix-build ./vm-apply-test.nix --no-out-link
+
 # headless smoke test (xvfb, ~5 s)
 smoke: build
     @if command -v xvfb-run >/dev/null 2>&1 && command -v xwininfo >/dev/null 2>&1; then ./scripts/smoke.sh; else nix-shell ./shell.nix --run './scripts/smoke.sh'; fi

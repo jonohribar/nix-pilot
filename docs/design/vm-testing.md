@@ -79,3 +79,13 @@ These follow the existing `NIX_PILOT_UI_DUMP` / `NIX_PILOT_WINDOW_SIZE` preceden
 
 `app/scripts/vm-apply-test.sh` already boots a VM and checks the polkit policy path.
 It should be converted rather than duplicated: `nixosTest` provides the boot, the console access and the teardown that the shell script hand-rolls, and assertions move into the test instead of shell greps.
+
+## Status
+
+Phase 1 is in place as `app/vm-test.nix` (`just app::vm-smoke`): a NixOS boots, the app is built as a derivation (`app/package.nix`), starts on its own X server with AT-SPI inside the VM, and the driver asserts the store shell.
+Phase 2 is in place as `app/src/test_hooks.rs`: `NIX_PILOT_TEST_HELPER`, `NIX_PILOT_TEST_SYSTEM_LINK` and `NIX_PILOT_TEST_BUILD`, inert unless set.
+Phase 3 is in place as `app/vm-apply-test.nix` (`just app::vm-contract`) for the install-level half: the module installs its polkit action, the helper advertises `nix-pilot-helper-api: 2`, and a fixture flake with the module imported evaluates and builds by name, offline.
+
+Running the real `switch` inside the test VM is blocked: activation replaces the VM's own unit set and takes the test driver's own shell down with it, so the script ends before its assertions.
+Tried and insufficient: disabling the fixture's bootloader; declaring the same serial consoles in the fixture so the getty is not removed; running the switch detached.
+The next attempt should either drive activation through `switch-to-configuration test` (which does not restart services) or run the switch from a systemd unit and reconnect with the driver's `connect()`, and assert `/run/current-system` and the hostname after reconnecting.
