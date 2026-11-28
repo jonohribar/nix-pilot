@@ -87,6 +87,20 @@ fn helper_candidates() -> Vec<PathBuf> {
     candidates
 }
 
+/// Whether the installed helper understands which configuration to switch.
+///
+/// The helper ships inside a system generation, so after an app update the
+/// installed copy can be older than the app. Knowing that turns a baffling
+/// failure into an instruction.
+pub(super) fn supports_flake_attribute() -> bool {
+    let Some(path) = find_helper() else {
+        return false;
+    };
+    std::fs::read_to_string(path)
+        .map(|text| text.contains("nix-pilot-helper-api: 2"))
+        .unwrap_or(false)
+}
+
 fn find_helper() -> Option<PathBuf> {
     helper_candidates().into_iter().find(|path| path.is_file())
 }

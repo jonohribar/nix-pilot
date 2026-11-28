@@ -15,6 +15,10 @@ let
     name = "nix-pilot-apply";
     runtimeInputs = [ pkgs.nixos-rebuild pkgs.nix ];
     text = ''
+      # Interface version: 2 knows how to be told which configuration to
+      # switch. The app reads this marker to tell an out-of-date helper from a
+      # real failure.
+      # nix-pilot-helper-api: 2
       set -euo pipefail
       # Self-preserve (nix-pilot-r3j): keep a working copy of this helper in
       # /etc/nix-pilot so it survives switches that drop the module, letting

@@ -56,6 +56,8 @@ pub enum TxStep {
     BuildFailed,
     /// Activation failed and recovery may be required.
     ApplyFailed,
+    /// A switch failed before anything was activated, so nothing changed.
+    ApplyNotActivated,
     /// A rollback attempt failed; it may be retried.
     RollbackFailed,
     /// The previous system state was restored.
@@ -77,6 +79,7 @@ impl TxStep {
             RollingBack => "Restoring the previous system…",
             BuildFailed => "Nothing was changed — building the change failed",
             ApplyFailed => "Applying failed — the previous system can be restored",
+            ApplyNotActivated => "Nothing was activated — the change is still ready to apply",
             RollbackFailed => "Could not restore the previous system",
             RolledBack => "The previous system was restored",
             BootRecovery => "Recovery — this may be an earlier system",
@@ -99,8 +102,10 @@ pub enum TxEvent {
     Apply,
     /// Applying completed successfully.
     ApplyOk,
-    /// Applying failed.
+    /// Applying failed, and the running system may have changed.
     ApplyFailed,
+    /// Applying failed before anything was activated.
+    ApplyNotActivated,
     /// Begin restoring the previous system state.
     Rollback,
     /// Rollback completed successfully.
@@ -199,7 +204,11 @@ pub fn advance(step: TxStep, event: TxEvent) -> Option<TxStep> {
         // apply. Demanding a rollback there was confusing: there was nothing
         // to roll back. Rolling back stays a deliberate action on the system
         // versions list.
-        (St::Applying, Ev::ApplyFailed) => St::BuildCheck,
+        (St::Applying, Ev::ApplyFailed) => St::ApplyFailed,
+        // The switch failed before activating anything: nothing changed, and
+        // the built change is still ready to apply. Offering a rollback here
+        // asked the user to undo something that never happened.
+        (St::Applying, Ev::ApplyNotActivated) => St::BuildCheck,
         (St::ApplyFailed, Ev::Rollback)
         | (St::Done, Ev::Rollback)
         | (St::RollbackFailed, Ev::Rollback) => St::RollingBack,
@@ -313,13 +322,18 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_apply_returns_to_the_built_change() {
+    fn a_failed_apply_distinguishes_nothing_changed_from_a_changed_system() {
         use TxStep::*;
-        // Nothing was activated, so the built change is still ready to apply.
-        // The user was previously pushed into a rollback that had nothing to
-        // undo, and whose failure obscured the real error.
-        assert_eq!(advance(Applying, TxEvent::ApplyFailed), Some(BuildCheck));
+        // The switch failed before activation: nothing changed, so the built
+        // change is still ready to apply and no rollback is demanded.
+        assert_eq!(
+            advance(Applying, TxEvent::ApplyNotActivated),
+            Some(BuildCheck)
+        );
         assert_eq!(advance(BuildCheck, TxEvent::Apply), Some(Applying));
+        // The switch ran and the system may have changed: recovery is real.
+        assert_eq!(advance(Applying, TxEvent::ApplyFailed), Some(ApplyFailed));
+        assert_eq!(advance(ApplyFailed, TxEvent::Rollback), Some(RollingBack));
         // Rolling back explicitly is still possible from the applied state.
         assert_eq!(advance(Done, TxEvent::Rollback), Some(RollingBack));
         assert_eq!(advance(RollingBack, TxEvent::RollbackOk), Some(RolledBack));

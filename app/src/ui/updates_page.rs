@@ -1136,6 +1136,7 @@ fn start_activation(
                         result: activation::ActivateResult {
                             ok: false,
                             note: "The operation ended before a result was received.".into(),
+                            activated: false,
                             log: "activation worker disconnected before reporting its result"
                                 .into(),
                         },
@@ -1151,7 +1152,8 @@ fn start_activation(
 fn handle_activate_result(ar: ActivateResult, ui: &TxUi) {
     let event = match (ar.action, ar.result.ok) {
         (activation::ActivateAction::Switch, true) => TxEvent::ApplyOk,
-        (activation::ActivateAction::Switch, false) => TxEvent::ApplyFailed,
+        (activation::ActivateAction::Switch, false) if ar.result.activated => TxEvent::ApplyFailed,
+        (activation::ActivateAction::Switch, false) => TxEvent::ApplyNotActivated,
         (activation::ActivateAction::Rollback, true) => TxEvent::RollbackOk,
         (activation::ActivateAction::Rollback, false) => TxEvent::RollbackFailed,
     };

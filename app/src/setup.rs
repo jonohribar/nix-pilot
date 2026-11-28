@@ -374,3 +374,98 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod helper_script_tests {
+    //! The apply helper is generated shell inside this module's text, so it is
+    //! not compiled and its mistakes only appear at the worst moment — during
+    //! a switch. These tests run the real script against a stub
+    //! `nixos-rebuild`, which catches undefined functions (rollback once called
+    //! one that never existed) and argument-shape regressions.
+
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+
+    /// The `writeShellApplication` text from the module, de-indented.
+    fn helper_script() -> String {
+        let module = super::MODULE_TEXT;
+        let marker = "text = ''";
+        let start = module.find(marker).expect("helper text in the module") + marker.len();
+        let rest = &module[start..];
+        let end = rest.find("'';").expect("end of helper text");
+        rest[..end]
+            .lines()
+            .map(|line| line.strip_prefix("      ").unwrap_or(line))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// Run the helper with `nixos-rebuild` stubbed, returning what the stub was
+    /// asked to do.
+    fn run_helper(name: &str, args: &[&str]) -> String {
+        let base = std::env::temp_dir().join(format!("np-helper-{}-{name}", std::process::id()));
+        let bin = base.join("bin");
+        std::fs::create_dir_all(&bin).expect("stub bin dir");
+        let stub = bin.join("nixos-rebuild");
+        let mut file = std::fs::File::create(&stub).expect("stub");
+        file.write_all(b"#!/bin/sh\necho \"$@\" >> \"$NP_STUB_LOG\"\nexit 0\n")
+            .expect("write stub");
+        drop(file);
+        std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+
+        let helper = base.join("nix-pilot-apply");
+        std::fs::write(&helper, helper_script()).expect("write helper");
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+
+        let log = base.join("log");
+        let path = format!(
+            "{}:{}",
+            bin.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let out = std::process::Command::new("bash")
+            .arg(&helper)
+            .args(args)
+            .env("PATH", path)
+            .env("NP_STUB_LOG", &log)
+            .output()
+            .expect("run helper");
+        let called = std::fs::read_to_string(&log).unwrap_or_default();
+        if called.is_empty() {
+            eprintln!(
+                "helper exit {:?}\nstdout: {}\nstderr: {}\nscript head:\n{}",
+                out.status.code(),
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr),
+                helper_script()
+                    .lines()
+                    .take(6)
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            );
+        }
+        called
+    }
+
+    #[test]
+    fn rollback_reaches_the_real_command() {
+        // Rollback used to call `ensure_area`, which does not exist, so every
+        // rollback failed with "command not found".
+        let args = run_helper("rollback", &["rollback"]);
+        assert!(args.contains("--rollback"), "rollback args: {args:?}");
+    }
+
+    #[test]
+    fn switch_names_the_configuration_it_was_given() {
+        let dir = std::env::temp_dir().join(format!("np-helper-config-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("config dir");
+        std::fs::write(dir.join("flake.nix"), "{ }").expect("flake");
+        let dir = dir.display().to_string();
+        let named = run_helper("switch-named", &["switch", &dir, "jono-laptop"]);
+        assert!(named.contains("#jono-laptop"), "switch args: {named:?}");
+        // An older caller passes no name: the switch still runs.
+        let legacy = run_helper("switch-legacy", &["switch", &dir]);
+        assert!(legacy.contains("--flake"), "switch args: {legacy:?}");
+        assert!(!legacy.contains('#'), "legacy switch args: {legacy:?}");
+    }
+}
