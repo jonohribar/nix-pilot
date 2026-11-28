@@ -598,6 +598,7 @@ impl SettingCard {
         let syncing = self.syncing.clone();
         let status = self.status.clone();
         let reset = self.reset.clone();
+        let hint = self.hint.clone();
         let desired = desired.clone();
         let save = save.clone();
         let button = reset.clone();
@@ -614,6 +615,17 @@ impl SettingCard {
             };
             restore_live(&control, restored);
             syncing.set(false);
+            // Show what will actually apply, and say where it comes from:
+            // an empty box looks like "no value" when the system has one.
+            match live_str.borrow().clone() {
+                Some(live) if !live.is_empty() && !matches!(&control, Control::Switch(_)) => {
+                    hint.set_text(
+                        "This is your system's own value; nix-pilot does not override it.",
+                    );
+                    hint.set_visible(true);
+                }
+                _ => hint.set_visible(false),
+            }
             if let Some(status_label) = &status {
                 let on = settings::stored_bool(&desired.borrow().settings, key)
                     .unwrap_or_else(|| live_bool.get().unwrap_or(false));

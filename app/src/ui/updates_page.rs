@@ -10,7 +10,6 @@ use gtk4::prelude::*;
 use crate::desired_state::{DesiredDoc, PackageIntent, PackageScope};
 use crate::model::PackageNames;
 use crate::system::{activation, build, generation, storage};
-use crate::ui::busy;
 use crate::ui::setting_card;
 use crate::updates::{self, TxEvent, TxStep};
 
@@ -70,7 +69,6 @@ pub struct UpdatesPage {
     /// action footer.
     pub root: gtk4::Box,
     step_label: gtk4::Label,
-    busy: busy::BusyIndicator,
     step: Rc<RefCell<TxStep>>,
     prepared_doc: Rc<RefCell<Option<DesiredDoc>>>,
     /// Set-and-forget upkeep cards (category "updates"), rendered with the
@@ -103,7 +101,6 @@ pub struct UpdatesPage {
 struct TxUi {
     step: Rc<RefCell<TxStep>>,
     step_label: gtk4::Label,
-    busy: busy::BusyIndicator,
     results_label: gtk4::Label,
     results_list: gtk4::ListBox,
     build_btn: gtk4::Button,
@@ -128,18 +125,6 @@ impl TxUi {
         // not a spinner is showing.
         self.primary_btn.set_sensitive(view.primary_enabled);
         self.primary_btn.set_tooltip_text(view.primary_tooltip);
-
-        // Show the busy indicator during active phases (Explaining, Applying,
-        // RollingBack) so a multi-minute build never looks idle.
-        let is_busy = matches!(
-            step,
-            TxStep::Explaining | TxStep::Applying | TxStep::RollingBack
-        );
-        if is_busy {
-            self.busy.start(step.label());
-        } else {
-            self.busy.stop();
-        }
 
         // The pressed button shows the spinner too: that is where the eye is.
         let building = step == TxStep::Explaining;
@@ -201,11 +186,10 @@ fn prepare_changes(
         allow_unfree,
         std::time::Duration::from_secs(60),
     );
-    // Stored settings are queueable changes too: a settings-only queue must
-    // still build a candidate, otherwise Prepare reports "nothing queued" and
-    // Apply can never enable (packages and settings share the same count).
-    let settings_queued = !doc.settings.is_empty();
-    let candidate = if report.all_ok() && (!changes.is_empty() || settings_queued) {
+    // Build the candidate even when nothing is queued: an empty queue is an
+    // instruction too (it removes what the app manages), and a user whose
+    // system already matches still needs to push the current state module.
+    let candidate = if report.all_ok() {
         crate::config_source::resolve_config_root().map(|root| {
             // The candidate is the user's own config with the app's current
             // state module written in, so the check matches what apply would
@@ -457,10 +441,6 @@ impl UpdatesPage {
         step_label.set_xalign(0.0);
         step_label.add_css_class("dim-label");
 
-        // Shown during active phases (checking, applying, rolling back), with
-        // elapsed seconds so a long or stuck build is visible.
-        let busy = busy::BusyIndicator::new();
-
         let step_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         step_row.set_halign(gtk4::Align::Start);
         step_row.append(&step_label);
@@ -646,9 +626,6 @@ impl UpdatesPage {
         footer.set_margin_top(8);
         footer.set_margin_bottom(12);
         crate::ui::widgets::page_side_inset(&footer);
-        // Pinned with the buttons, never inside the scrolling column: feedback
-        // that scrolls away is feedback the user never sees.
-        footer.append(busy.widget());
         footer.append(&apply_note);
         footer.append(&buttons);
 
@@ -683,7 +660,6 @@ impl UpdatesPage {
         UpdatesPage {
             root,
             step_label,
-            busy,
             step,
             prepared_doc: Rc::new(RefCell::new(None)),
             auto_cards,
@@ -711,7 +687,6 @@ impl UpdatesPage {
         TxUi {
             step: self.step.clone(),
             step_label: self.step_label.clone(),
-            busy: self.busy.clone(),
             results_label: self.results_label.clone(),
             results_list: self.results_list.clone(),
             build_btn: self.build_btn.clone(),
@@ -808,17 +783,15 @@ impl UpdatesPage {
         let queued = document.pending_change_count(account);
         let ui = self.transaction_ui();
         ui.render();
-        if *self.step.borrow() == TxStep::Ready && queued == 0 {
-            // Apply disabled at zero: with nothing queued neither action does
-            // anything, so both stay greyed until a change is stored.
-            ui.build_btn.set_sensitive(false);
-            ui.primary_btn.set_sensitive(false);
-        }
+        // Never disable checking because "nothing is queued": the check is
+        // read-only, and an empty queue is a real instruction — applying it
+        // removes what the app manages. Blocking here stranded a user whose
+        // system already matched the app but whose state module was stale.
         // Desired-state-driven status: the Ready label must not claim changes
         // are ready when none are (packages + settings share the count).
         if *self.step.borrow() == TxStep::Ready {
             let label = if queued == 0 {
-                "No changes waiting.".to_string()
+                "Nothing queued — checking will rebuild your configuration as it is.".to_string()
             } else {
                 let suffix = if queued == 1 { "" } else { "s" };
                 format!("{queued} change{suffix} ready — nothing has been applied yet")

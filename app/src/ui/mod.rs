@@ -3,7 +3,6 @@
 //! the nix adapter live in the sibling non-UI modules; this layer translates
 //! user actions into store/updates/install actions and renders their outcomes.
 mod async_task;
-pub mod busy;
 pub mod detail;
 mod geom_dump;
 mod global_search;
