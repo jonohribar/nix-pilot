@@ -40,11 +40,20 @@ pub struct ActivateResult {
     pub note: String,
     /// Technical command output or failure detail.
     pub log: String,
+    /// Whether the running system actually changed. A switch that fails while
+    /// building or evaluating never activates anything, so there is nothing to
+    /// roll back and the built change is still ready to apply.
+    pub activated: bool,
 }
 
 /// Whether activation is explicitly enabled and its helper is available.
 pub fn can_activate() -> bool {
     helper::can_activate()
+}
+
+/// Why system changes are unavailable, when they are.
+pub fn blocker() -> Option<&'static str> {
+    helper::blocker()
 }
 
 /// Apply the desired state to the user's configuration and switch, or return
@@ -54,12 +63,13 @@ pub fn activate(action: ActivateAction, doc: &DesiredDoc, timeout: Duration) -> 
         return ActivateResult {
             ok: false,
             note: "System changes need the nix-pilot system module enabled".into(),
+            activated: false,
             log: String::new(),
         };
     }
     match action {
         ActivateAction::Switch => activate_switch(doc, timeout),
-        ActivateAction::Rollback => run_via_helper(action, None, timeout),
+        ActivateAction::Rollback => run_via_helper(action, None, None, timeout),
     }
 }
 
@@ -68,6 +78,7 @@ fn activate_switch(doc: &DesiredDoc, timeout: Duration) -> ActivateResult {
         return ActivateResult {
             ok: false,
             note: "could not find your NixOS configuration".into(),
+            activated: false,
             log: String::new(),
         };
     };
@@ -75,18 +86,51 @@ fn activate_switch(doc: &DesiredDoc, timeout: Duration) -> ActivateResult {
         return ActivateResult {
             ok: false,
             note: error.to_string(),
+            activated: false,
             log: error.log(),
         };
     }
-    run_via_helper(ActivateAction::Switch, Some(&root.path), timeout)
+    let attribute = match root.kind {
+        crate::config_source::ConfigKind::Flake => {
+            crate::config_source::flake_attribute(&root.path)
+        }
+        crate::config_source::ConfigKind::Classic => None,
+    };
+    let before = running_system();
+    let helper_is_current = helper::supports_flake_attribute();
+    let named = attribute.as_deref().filter(|_| helper_is_current);
+    let mut result = run_via_helper(ActivateAction::Switch, Some(&root.path), named, timeout);
+    // `activated` means the running-system link points at the new generation.
+    // A failed switch whose link is unchanged does not prove nothing ran:
+    // switch-to-configuration stops units before it switches the link, so an
+    // interruption in between leaves a partly-changed system. The UI keeps the
+    // change ready and words this as "did not report activation" rather than
+    // "nothing was activated", and a rollback stays one click away.
+    result.activated = result.ok || running_system() != before;
+    if !result.ok && attribute.is_some() && !helper_is_current {
+        result.note = format!(
+            "the installed nix-pilot helper is older than this app, so the \
+             configuration could not be chosen — switch once with your usual \
+             command to update it ({})",
+            result.note
+        );
+    }
+    result
+}
+
+/// The store path the running system points at, used to tell a failed build
+/// (nothing activated) from a failed activation (the system may have changed).
+fn running_system() -> Option<std::path::PathBuf> {
+    std::fs::read_link(crate::test_hooks::system_link()).ok()
 }
 
 fn run_via_helper(
     action: ActivateAction,
     config_dir: Option<&Path>,
+    flake_attribute: Option<&str>,
     timeout: Duration,
 ) -> ActivateResult {
-    match helper::run_action(action.helper_action(), config_dir, timeout) {
+    match helper::run_action(action.helper_action(), config_dir, flake_attribute, timeout) {
         Ok(output) => {
             let ok = output.status.success();
             let note = if ok {
@@ -104,6 +148,7 @@ fn run_via_helper(
                 ok,
                 note: note.into(),
                 log: process::tail(&format!("{}\n{}", output.stdout, output.stderr), 12),
+                activated: false,
             }
         }
         Err(error) => ActivateResult {
@@ -113,6 +158,7 @@ fn run_via_helper(
                 ActivateAction::Rollback => "rollback failed".into(),
             },
             log: error.to_string(),
+            activated: false,
         },
     }
 }

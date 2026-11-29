@@ -85,9 +85,13 @@ impl DetailUi {
 
         let head = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
         let title = gtk4::Label::new(None);
+        title.set_wrap(true);
+        title.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         title.add_css_class("title-1");
         title.set_xalign(0.0);
         let sub = gtk4::Label::new(None);
+        sub.set_wrap(true);
+        sub.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         sub.set_xalign(0.0);
         sub.add_css_class("dim-label");
         let desc = gtk4::Label::new(None);
@@ -142,10 +146,14 @@ impl DetailUi {
         let scope_h = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
         let scope_labelv = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
         let scope_label = gtk4::Label::new(Some("Install for everyone on this computer"));
+        scope_label.set_wrap(true);
+        scope_label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         scope_label.set_xalign(0.0);
         let scope_sub = gtk4::Label::new(Some(
             "Choose this only if you administer the system (system-wide installation)",
         ));
+        scope_sub.set_wrap(true);
+        scope_sub.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         scope_sub.set_xalign(0.0);
         scope_sub.add_css_class("dim-label");
         scope_labelv.append(&scope_label);
@@ -158,6 +166,8 @@ impl DetailUi {
         page.append(&card);
 
         let more = gtk4::Label::new(Some("More information"));
+        more.set_wrap(true);
+        more.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         more.add_css_class("heading");
         more.set_xalign(0.0);
         more.set_margin_top(14);

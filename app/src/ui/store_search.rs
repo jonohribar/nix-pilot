@@ -67,6 +67,8 @@ impl StoreSearch {
         filter_row.append(&unfree_filter);
 
         let summary = gtk4::Label::new(None);
+        summary.set_wrap(true);
+        summary.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         summary.set_xalign(0.0);
         summary.add_css_class("dim-label");
 

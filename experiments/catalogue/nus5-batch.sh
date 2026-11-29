@@ -8,7 +8,7 @@
 # skipped on resume; recovered (rich/basic) rows promote to class app via
 # classify-evidence.js, which must be re-run after the batch.
 #
-# Usage: ./nus5-batch.sh [DEADLINE_HH:MM]
+# Usage:./nus5-batch.sh [DEADLINE_HH:MM]
 set -u
 cd "$(dirname "$0")"
 DEADLINE="${1:-07:30}"

@@ -74,7 +74,7 @@ mod tree_probe {
         let your_system = super::your_system::YourSystemPage::new(&account, package_names);
 
         let s = all_text(&settings.page);
-        let u = all_text(&updates.page);
+        let u = all_text(&updates.root);
         let y = all_text(&your_system.page);
 
         // Updates is a top-level sidebar surface only: the Settings
@@ -154,5 +154,56 @@ mod tree_probe {
             "your-system missing Remove action: {hay}"
         );
         println!("OK [your-system] seeded rows + Remove action");
+    }
+}
+
+#[cfg(test)]
+mod shrink_probe {
+    //! The window must be able to shrink to a snapped half-screen, so no page
+    //! may demand a large minimum size. GTK reports each widget's minimum via
+    //! `measure`; this asserts the pages stay inside a small budget and names
+    //! the offender when one does not.
+
+    use gtk4::prelude::*;
+
+    /// Widest minimum a page may demand. Width is what rows and labels leak
+    /// into the window; height is handled by the surrounding scroller.
+    const MAX_PAGE_MIN_WIDTH: i32 = 520;
+
+    fn page_min(w: &impl IsA<gtk4::Widget>) -> (i32, i32) {
+        let (wmin, _, _, _) = w.measure(gtk4::Orientation::Horizontal, -1);
+        let (hmin, _, _, _) = w.measure(gtk4::Orientation::Vertical, -1);
+        (wmin, hmin)
+    }
+
+    #[test]
+    #[ignore = "needs a display; run under xvfb"]
+    fn pages_can_shrink() {
+        let _ = libadwaita::init();
+        let account = std::env::var("USER").unwrap_or_else(|_| "user".to_string());
+        let no_op: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(|| {});
+        let package_names = std::rc::Rc::new(crate::model::PackageNames::default());
+        let settings = super::settings_page::SettingsPage::new(&account, no_op);
+        let updates = super::updates_page::UpdatesPage::new(package_names.clone());
+        let your_system = super::your_system::YourSystemPage::new(&account, package_names);
+
+        let pages: Vec<(&str, (i32, i32))> = vec![
+            ("updates", page_min(&updates.root)),
+            ("settings", page_min(&settings.page)),
+            ("your-system", page_min(&your_system.page)),
+        ];
+        let mut offenders = Vec::new();
+        for (name, (w, h)) in &pages {
+            println!("PAGE {name}: min {w}x{h}");
+            if *w > MAX_PAGE_MIN_WIDTH {
+                offenders.push(format!("{name} needs {w}x{h}"));
+            }
+        }
+        assert!(
+            offenders.is_empty(),
+            "pages too wide to shrink into a snapped window (max {}): {}",
+            MAX_PAGE_MIN_WIDTH,
+            offenders.join(", ")
+        );
     }
 }

@@ -1,6 +1,6 @@
 # Global Search Surface (design draft)
 
-Status: decided 2026-11-18, revised 2026-11-20 — v1 implements the global search (apps + settings, D16/D18 grouped, opens the store detail or the owning Settings category); the help / update-action domains join the same broadcast when those surfaces land (tracked nix-pilot-q1w). The product has four surfaces (Apps, Settings, Updates, global search); app-wide search sits atop the sidebar, and store-local search lives inside the Apps page (see [navigation map](../../../app/wireframes/navigation.md); layout decision recorded as [D28](../../research/04-recommendations.md#decision-log)).
+Status: decided 2026-11-18, revised 2026-11-20 — v1 implements the global search (apps + settings, D16/D18 grouped, opens the store detail or the owning Settings category); the help / update-action domains join the same broadcast when those surfaces land (tracked). The product has four surfaces (Apps, Settings, Updates, global search); app-wide search sits atop the sidebar, and store-local search lives inside the Apps page (see [navigation map](../../../app/wireframes/navigation.md); layout decision recorded as [D28](../../research/04-recommendations.md#decision-log)).
 
 ## Scope and placement
 

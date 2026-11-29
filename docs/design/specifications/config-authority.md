@@ -14,7 +14,7 @@ That model targets the conventional `/etc/nixos` layout and is not faithful on f
 
 On a flake host the applied generation does not include the user's real modules (home-manager, overlays, etc.), so the switched system is lighter and different from what the user normally runs.
 
-Because the applied generation is built from a base that does not enable the app module, the module is absent from the running system after an apply, and the app can no longer revert or apply (nix-pilot-r3j).
+Because the applied generation is built from a base that does not enable the app module, the module is absent from the running system after an apply, and the app can no longer revert or apply.
 
 The user's intent is that the app controls packages and Nix-owned settings, on top of the machine they already run, without a clean base or a second config to reconcile.
 
@@ -36,7 +36,7 @@ At switch time the module reads the app's persisted desired-state, the single so
 
 There is one configuration and one switch: the user's own `nixos-rebuild switch`. There is no separate competing generated configuration.
 
-The module survives every switch, so the app keeps its apply and revert capability on every applied generation (fixes nix-pilot-r3j).
+The module survives every switch, so the app keeps its apply and revert capability on every applied generation.
 
 Base selection is no longer guessed. "The base" is the user's own config, because the module lives in it.
 
@@ -97,8 +97,8 @@ Recorded as D31: adopt the module-in-the-user's-config authority model as the de
 
 Decision D31 in the decision log.
 
-Beads nix-pilot-r3j: applying drops the module, so the app loses the ability to revert.
+Known failure this design resolves: applying drops the module, so the app loses the ability to revert.
 
-Beads nix-pilot-die: long actions need visible progress and a unified revert control.
+Known gap this design leaves open: long actions need visible progress and a unified revert control.
 
 Existing D20, D21 (generated config shape and pointer import), D22, D23 (per-user backend), D24–D26 (activation, elevation, publish-before-switch), D27 (per-app version override).

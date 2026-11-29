@@ -82,8 +82,8 @@ flowchart LR
     V --> B[Build]
     B --> A[Apply]
     A --> N[New state active]
-    B -. failure .-> P[Previous state kept]
-    A -. interruption or failure .-> R[Return to previous state]
+    B -. failure.-> P[Previous state kept]
+    A -. interruption or failure.-> R[Return to previous state]
 ```
 - The mechanism that makes the switch between system states atomic is chosen together with the installation mechanism (below).
 

@@ -33,10 +33,11 @@ impl SetupPage {
         page.set_margin_start(24);
         page.set_margin_end(24);
         page.set_valign(gtk4::Align::Start);
-        page.set_halign(gtk4::Align::Center);
-        page.set_width_request(720);
+        page.set_halign(gtk4::Align::Fill);
 
         let title = gtk4::Label::new(Some("Set up nix-pilot"));
+        title.set_wrap(true);
+        title.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         title.add_css_class("title-2");
         title.set_halign(gtk4::Align::Start);
         page.append(&title);
@@ -228,7 +229,7 @@ fn render_state(
                 kind,
                 root.path.display()
             ));
-            snippet.set_text(&setup::snippet_for(root.kind));
+            snippet.set_text(&setup::snippet_for(root));
             snippet_section.set_visible(true);
             recheck_btn.set_visible(false);
         }

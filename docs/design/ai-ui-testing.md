@@ -59,7 +59,7 @@ script the driver runs, and the driver asserts the app state after each step.
 - `NIX_PILOT_DEBUG_GEOM` geometry dump (`geom_dump.rs`): JSON of every
   button/switch/row/list/entry with label, position, size, visibility — the
   "log the locations of all the buttons" idea, already built.
-- AT-SPI test harness (`app/scripts/a11y/`, `test-atspi.nix`): Python driver
+- AT-SPI test harness (`test/accessibility/`, `test/shell.nix`): Python driver
   over pyatspi with click/find helpers; flaky under plain Xvfb because a
   bare Xvfb session has no working accessibility bus.
 - Screenshot capture scripts and `just` recipes for build/smoke/module-check.
@@ -90,7 +90,7 @@ For Linux/GTK specifically, the useful landscape:
 ## Proposed design — the driver REPL
 
 A small CLI (`np-drive`) plus a session wrapper, in this repository under
-`app/scripts/drive/`. The AI (or a human) runs the manual test script turn by
+`test/driver/`. The AI (or a human) runs the manual test script turn by
 turn; after every action the driver prints the current UI state.
 
 Session layout (fixes the a11y hang):
@@ -141,7 +141,7 @@ failure to find the app.
 ```bash
 cd app
 xvfb-run --auto-servernum dbus-run-session -- at-spi-bus-launcher --launch-immediately &
-./target/debug/nix-pilot-app &
+_build/cargo/debug/nix-pilot-app &
 # then: from gi.repository import Atspi; Atspi.get_desktop(0) sees frame 'nix-pilot'
 ```
 
@@ -215,7 +215,10 @@ Actions:
 
 Assertions (the step runner stops on failure):
 - `assert unit:<name>` / `hidden:<name>` / `text:<substring>` /
-  `page:<id>` / `units == N` / `none-unnamed`.
+  `page:<id>` / `units == N` / `none-unnamed` / `none-clipped`.
+- `none-clipped` enforces the reachability rule: every visible interactive
+  unit is either on screen or inside a scrolling area that can reveal it.
+  No control may be clipped away at any window size.
 - `shell <cmd>` — run a command, print output (integration checks).
 - `shell-assert <cmd>` — fail unless the command exits 0.
 - `fail <message>` — stop with a message.

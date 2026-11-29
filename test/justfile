@@ -1,0 +1,75 @@
+# Checks that the app works. Run `just test` for the default set, or
+# `just test <name>` for one of these.
+
+# Everything fast enough for every change: the code checks, the
+# screen-reader checks, the UI driver's own tests, the reachability sweep,
+# and a window launch. The virtual-machine checks take minutes, so they are
+# run before a release rather than on every change.
+default: all
+
+# The full fast set, ordered so the quickest failure comes first.
+all:
+    @just --justfile ../justfile app check
+    @just --justfile ../justfile test accessibility
+    @just --justfile ../justfile test ui-tests
+    @just --justfile ../justfile test ui-sweep
+    @just --justfile ../justfile test launch-check
+
+# Check that the app can be used with a screen reader: every control has a
+# name, and the navigation and search work through the accessibility tree.
+accessibility:
+    @just --justfile ../justfile app build
+    nix-shell ./shell.nix --run './accessibility/run-test.sh ./accessibility/test_nav_settings.py'
+    nix-shell ./shell.nix --run './accessibility/run-test.sh ./accessibility/test_search.py'
+
+# Test the UI driver itself. Needs no running app.
+ui-tests:
+    nix-shell ./shell.nix --run 'python3 ./driver/np-drive --self-test'
+
+# Open an interactive shell that drives a running copy of the app: take a
+# snapshot, click a control by name, take a screenshot. Type `help` inside.
+ui:
+    @just --justfile ../justfile app build
+    nix-shell ./shell.nix --run 'python3 ./driver/np-drive --app ../_build/cargo/debug/nix-pilot-app'
+
+# Replay a recorded UI scenario, for example:
+#   just test ui-run driver/scenarios/first-run.drv
+ui-run *args:
+    @just --justfile ../justfile app build
+    nix-shell ./shell.nix --run 'python3 ./driver/np-drive --app ../_build/cargo/debug/nix-pilot-app {{args}}'
+
+# Walk every screen and fail if a control is clipped, unreachable or
+# unnamed. This keeps the layout honest at any window size.
+ui-sweep:
+    @just --justfile ../justfile app build
+    nix-shell ./shell.nix --run 'python3 ./driver/np-drive --app ../_build/cargo/debug/nix-pilot-app ./driver/scenarios/a11y-sweep.drv'
+
+# Check that the app starts and shows its window. About five seconds.
+launch-check:
+    @just --justfile ../justfile app build
+    nix-shell ./shell.nix --run './launch-check.sh'
+
+# Check that the NixOS module still evaluates, so enabling nix-pilot on a
+# system cannot fail because of a change in this repository.
+module-check:
+    ./module-check.sh
+
+# The same window check as launch-check, but inside a real NixOS machine.
+# Slow (minutes): it boots a virtual machine.
+vm-launch:
+    nix-build ./vm/launch.nix --no-out-link
+
+# The contract with the system: the module installs its polkit action, the
+# privileged helper advertises its interface version, and a configuration
+# that imports the module builds by name without network access.
+vm-helper:
+    nix-build ./vm/helper.nix --no-out-link
+
+# Legacy harness, kept until vm-helper covers authorising through pkexec.
+# Boots a machine and checks that polkit lets the helper run.
+legacy-vm-apply:
+    @if command -v qemu-system-x86_64 >/dev/null 2>&1; then ./legacy/vm-apply-test.sh; else nix-shell -p qemu openssh --run './legacy/vm-apply-test.sh'; fi
+
+# Legacy harness, kept until vm-helper covers the installed-module path.
+legacy-vm-probe:
+    @if command -v qemu-system-x86_64 >/dev/null 2>&1; then ./legacy/vm-activation-test.sh; else nix-shell -p qemu openssh --run './legacy/vm-activation-test.sh'; fi

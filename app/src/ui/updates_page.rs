@@ -12,6 +12,8 @@ use crate::model::PackageNames;
 use crate::system::{activation, build, generation, storage};
 use crate::ui::setting_card;
 use crate::updates::{self, TxEvent, TxStep};
+use libadwaita as adw;
+use libadwaita::prelude::PreferencesGroupExt;
 
 /// How many recent generations the System-versions card shows by default
 /// (the rest sit behind the "Show older" expander).
@@ -28,6 +30,8 @@ fn generation_row(gen: &generation::GenerationInfo, now: u64) -> gtk4::ListBoxRo
         day
     };
     let l = gtk4::Label::new(Some(&text));
+    l.set_wrap(true);
+    l.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
     l.set_xalign(0.0);
     if gen.current {
         l.add_css_class("heading");
@@ -63,10 +67,10 @@ fn show_older_rows(older: &[generation::GenerationInfo], now: u64) -> gtk4::List
 
 /// Review, prepare, and (when enabled) apply desired system changes.
 pub struct UpdatesPage {
-    /// Root widget for the Updates surface.
-    pub page: gtk4::Box,
+    /// Root widget for the Updates surface: scrolling content plus a fixed
+    /// action footer.
+    pub root: gtk4::Box,
     step_label: gtk4::Label,
-    step_spinner: gtk4::Spinner,
     step: Rc<RefCell<TxStep>>,
     prepared_doc: Rc<RefCell<Option<DesiredDoc>>>,
     /// Set-and-forget upkeep cards (category "updates"), rendered with the
@@ -87,6 +91,8 @@ pub struct UpdatesPage {
     results_list: gtk4::ListBox,
     /// Prominent completion banner (success/failure), shown after Apply/Rollback.
     status_banner: gtk4::Label,
+    /// Why Apply is unavailable, in plain words, under the buttons.
+    apply_note: gtk4::Label,
     config_view: gtk4::Label,
     build_btn: gtk4::Button,
     apply_btn: gtk4::Button,
@@ -97,13 +103,14 @@ pub struct UpdatesPage {
 struct TxUi {
     step: Rc<RefCell<TxStep>>,
     step_label: gtk4::Label,
-    step_spinner: gtk4::Spinner,
     results_label: gtk4::Label,
     results_list: gtk4::ListBox,
     build_btn: gtk4::Button,
     primary_btn: gtk4::Button,
     /// Prominent completion banner shown after Apply/Rollback completes.
     status_banner: gtk4::Label,
+    /// Why Apply is unavailable, in plain words, under the buttons.
+    apply_note: gtk4::Label,
 }
 
 impl TxUi {
@@ -116,22 +123,33 @@ impl TxUi {
         let view = updates::view_for(step, activation::can_activate());
         self.step_label.set_text(step.label());
         self.build_btn.set_sensitive(view.prepare_enabled);
-        self.primary_btn.set_label(view.primary_label);
+        // The label is set by set_button_busy below, which keeps it whether or
+        // not a spinner is showing.
         self.primary_btn.set_sensitive(view.primary_enabled);
         self.primary_btn.set_tooltip_text(view.primary_tooltip);
 
-        // Show the spinner during active phases (Explaining, Applying, RollingBack).
-        let is_busy = matches!(
-            step,
-            TxStep::Explaining | TxStep::Applying | TxStep::RollingBack
+        // The pressed button shows the spinner too: that is where the eye is.
+        let building = step == TxStep::Explaining;
+        let applying = matches!(step, TxStep::Applying | TxStep::RollingBack);
+        set_button_busy(
+            &self.build_btn,
+            "Check and build changes",
+            "Checking and building…",
+            building,
         );
-        if is_busy {
-            self.step_spinner.start();
-            self.step_spinner.set_visible(true);
-        } else {
-            self.step_spinner.stop();
-            self.step_spinner.set_visible(false);
-        }
+        set_button_busy(&self.primary_btn, view.primary_label, "Working…", applying);
+
+        // Say why Apply cannot be used, instead of leaving it greyed with no
+        // stated reason.
+        let note = match activation::blocker() {
+            Some(reason) => reason,
+            None if view.primary_action == updates::PrimaryAction::None => {
+                "Check and build the changes first, then they can be applied."
+            }
+            None => "",
+        };
+        self.apply_note.set_text(note);
+        self.apply_note.set_visible(!note.is_empty());
     }
 }
 
@@ -170,11 +188,10 @@ fn prepare_changes(
         allow_unfree,
         std::time::Duration::from_secs(60),
     );
-    // Stored settings are queueable changes too: a settings-only queue must
-    // still build a candidate, otherwise Prepare reports "nothing queued" and
-    // Apply can never enable (packages and settings share the same count).
-    let settings_queued = !doc.settings.is_empty();
-    let candidate = if report.all_ok() && (!changes.is_empty() || settings_queued) {
+    // Build the candidate even when nothing is queued: an empty queue is an
+    // instruction too (it removes what the app manages), and a user whose
+    // system already matches still needs to push the current state module.
+    let candidate = if report.all_ok() {
         crate::config_source::resolve_config_root().map(|root| {
             // The candidate is the user's own config with the app's current
             // state module written in, so the check matches what apply would
@@ -282,8 +299,6 @@ fn run_storage_action(
 /// Outcome classification for a prepare run (pure, unit-testable).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PrepareVerdict {
-    /// No changes queued — nothing to do.
-    NotQueued,
     /// One or more items failed verification or the candidate build failed.
     Blocked,
     /// Everything is green and a candidate was built.
@@ -292,15 +307,8 @@ enum PrepareVerdict {
     NoSystemConfig,
 }
 
-fn classify_prepare(
-    report_ok: bool,
-    items_empty: bool,
-    settings_queued: bool,
-    candidate_ok: Option<bool>,
-) -> PrepareVerdict {
-    if items_empty && !settings_queued {
-        PrepareVerdict::NotQueued
-    } else if !report_ok {
+fn classify_prepare(report_ok: bool, candidate_ok: Option<bool>) -> PrepareVerdict {
+    if !report_ok {
         PrepareVerdict::Blocked
     } else {
         match candidate_ok {
@@ -338,10 +346,10 @@ fn render_prepare_result(
 
     // A green report with no candidate means there was no NixOS system config
     // to build for — say so instead of claiming everything is ready.
+    // An empty queue still builds: applying it removes what the app manages,
+    // so it is a real, applicable instruction rather than "nothing to do".
     let classification = classify_prepare(
         result.report.all_ok(),
-        result.report.items.is_empty(),
-        !snapshot.settings.is_empty(),
         result.candidate.as_ref().map(|c| c.ok),
     );
     let event = match classification {
@@ -362,7 +370,6 @@ fn render_prepare_result(
     }
     ui.results_label.set_text(&verdict.unwrap_or_else(|| {
         match classification {
-            PrepareVerdict::NotQueued => "Nothing queued to prepare".into(),
             PrepareVerdict::NoSystemConfig => {
                 "No managed NixOS system configuration was found — changes can't be \
              built on this computer"
@@ -377,6 +384,8 @@ fn render_prepare_result(
 
 fn append_result_row(list: &gtk4::ListBox, text: &str, technical: bool) {
     let label = gtk4::Label::new(Some(text));
+    label.set_wrap(true);
+    label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
     label.set_xalign(0.0);
     if technical {
         label.add_css_class("monospace");
@@ -408,59 +417,48 @@ impl UpdatesPage {
     /// Build the Updates surface and its initially disabled action controls.
     pub fn new(package_names: Rc<PackageNames>) -> UpdatesPage {
         let page = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
-        page.set_margin_top(18);
-        page.set_margin_start(28);
-        page.set_margin_end(28);
+        crate::ui::widgets::page_frame(&page);
 
         let heading = gtk4::Label::new(Some("Updates"));
+        heading.set_wrap(true);
+        heading.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         heading.add_css_class("title-2");
         heading.set_xalign(0.0);
         page.append(&heading);
 
         let step = Rc::new(RefCell::new(TxStep::Ready));
         let step_label = gtk4::Label::new(Some(TxStep::Ready.label()));
+        step_label.set_wrap(true);
+        step_label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         step_label.set_xalign(0.0);
         step_label.add_css_class("dim-label");
-
-        // Spinner shown during active phases (checking, applying, rolling back).
-        let step_spinner = gtk4::Spinner::new();
-        step_spinner.set_visible(false);
-        step_spinner.set_size_request(16, 16);
 
         let step_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         step_row.set_halign(gtk4::Align::Start);
         step_row.append(&step_label);
-        step_row.append(&step_spinner);
         page.append(&step_row);
 
         // Automatic upkeep (set-and-forget defaults; category "updates").
-        let automatic_card = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
-        automatic_card.add_css_class("card");
-        automatic_card.set_margin_top(6);
-        let automatic_heading = gtk4::Label::new(Some("Automatic"));
-        automatic_heading.add_css_class("heading");
-        automatic_heading.set_xalign(0.0);
-        let automatic_blurb = gtk4::Label::new(Some(
-            "Set-and-forget upkeep. These apply with the rest of your changes \
-             when you prepare and apply them.",
-        ));
-        automatic_blurb.set_xalign(0.0);
-        automatic_blurb.set_wrap(true);
-        automatic_blurb.add_css_class("dim-label");
-        let automatic_box = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
-        automatic_box.set_margin_top(4);
+        // A preference group: libadwaita draws the card, the separators and the
+        // inner spacing, so this section builds no chrome of its own.
+        let automatic_card = adw::PreferencesGroup::builder()
+            .title("Automatic")
+            .description(
+                "Set-and-forget upkeep. These apply with the rest of your changes \
+                 when you prepare and apply them.",
+            )
+            .build();
+        automatic_card.set_hexpand(true);
+        automatic_card.set_halign(gtk4::Align::Fill);
         let mut auto_cards = Vec::new();
         for spec in crate::settings::SPECS
             .iter()
             .filter(|s| s.category == "updates")
         {
             let card = setting_card::SettingCard::new(spec);
-            automatic_box.append(card.card());
+            automatic_card.add(card.row());
             auto_cards.push(card);
         }
-        automatic_card.append(&automatic_heading);
-        automatic_card.append(&automatic_blurb);
-        automatic_card.append(&automatic_box);
         page.append(&automatic_card);
 
         // Storage upkeep: read-only usage readout + run-now actions,
@@ -471,6 +469,19 @@ impl UpdatesPage {
         let storage_heading = gtk4::Label::new(Some("Storage"));
         storage_heading.add_css_class("heading");
         storage_heading.set_xalign(0.0);
+        // Same info affordance as the setting cards, so "cleaning" explains
+        // itself instead of being guessed at.
+        let storage_info = gtk4::Label::new(Some("ⓘ"));
+        storage_info.add_css_class("dim-label");
+        storage_info.set_tooltip_text(Some(
+            "Every version you build stays on disk so you can go back to it. \
+             Cleaning keeps the current version and the few before it, and \
+             removes the rest. Nothing you are using now is deleted.",
+        ));
+        let storage_title_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+        storage_title_row.append(&storage_heading);
+        storage_title_row.append(&storage_info);
+        storage_card.append(&storage_title_row);
         let storage_usage = gtk4::Label::new(Some("Checking how much the store holds…"));
         storage_usage.set_xalign(0.0);
         storage_usage.set_wrap(true);
@@ -492,7 +503,6 @@ impl UpdatesPage {
             ));
             storage_btns.append(b);
         }
-        storage_card.append(&storage_heading);
         storage_card.append(&storage_usage);
         storage_card.append(&storage_result);
         storage_card.append(&storage_btns);
@@ -532,8 +542,13 @@ impl UpdatesPage {
         let queue_list = gtk4::ListBox::new();
         page.append(&queue_list);
 
+        // Wraps: this shows build errors and command output. Without wrapping a
+        // long line widens the window and pushes the buttons off screen.
         let results_label = gtk4::Label::new(None);
         results_label.set_xalign(0.0);
+        results_label.set_wrap(true);
+        results_label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+        results_label.set_selectable(true);
         results_label.add_css_class("dim-label");
         page.append(&results_label);
 
@@ -554,13 +569,19 @@ impl UpdatesPage {
         config_expander.set_vexpand(false);
         let config_view = gtk4::Label::new(None);
         config_view.set_xalign(0.0);
-        config_view.set_wrap(false);
+        // Wrapped and scrolled: generated config lines are long, and they must
+        // never widen the window.
+        config_view.set_wrap(true);
+        config_view.set_wrap_mode(gtk4::pango::WrapMode::Char);
+        config_view.set_selectable(true);
         config_view.add_css_class("monospace");
         config_view.add_css_class("dim-label");
         let config_scroll = gtk4::ScrolledWindow::builder()
             .child(&config_view)
             .min_content_height(120)
+            .max_content_height(280)
             .propagate_natural_height(true)
+            .hscrollbar_policy(gtk4::PolicyType::Never)
             .build();
         config_expander.set_child(Some(&config_scroll));
         page.append(&config_expander);
@@ -571,12 +592,38 @@ impl UpdatesPage {
         apply_btn.set_sensitive(false);
         apply_btn.set_tooltip_text(Some(
             "Activation requires NIX_PILOT_ALLOW_SWITCH=1 and the nix-pilot-apply helper installed (nixos-module).",
-        ));
+));
         let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         buttons.set_halign(gtk4::Align::End);
         buttons.append(&build_btn);
         buttons.append(&apply_btn);
-        page.append(&buttons);
+        // Stated reason when Apply cannot be used, so a greyed button is never
+        // unexplained.
+        let apply_note = gtk4::Label::new(None);
+        apply_note.set_xalign(1.0);
+        apply_note.set_wrap(true);
+        apply_note.add_css_class("dim-label");
+        apply_note.set_visible(false);
+
+        // The buttons sit in a footer, outside the scrolling column, so they
+        // stay reachable whatever the window size or scroll position.
+        let footer = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+        footer.set_margin_top(8);
+        footer.set_margin_bottom(12);
+        crate::ui::widgets::page_side_inset(&footer);
+        footer.append(&apply_note);
+        footer.append(&buttons);
+
+        let scroll = gtk4::ScrolledWindow::builder()
+            .child(&page)
+            .vexpand(true)
+            .hexpand(true)
+            .hscrollbar_policy(gtk4::PolicyType::Automatic)
+            .vscrollbar_policy(gtk4::PolicyType::Automatic)
+            .build();
+        let root = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        root.append(&scroll);
+        root.append(&footer);
 
         // boot-recovery help (failure-and-recovery.md): ships before any failure
         let recover_card = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
@@ -587,7 +634,7 @@ impl UpdatesPage {
         rec_heading.set_xalign(0.0);
         let rec_body = gtk4::Label::new(Some(
             "Every change keeps a copy of the way things were. If the computer will not start, the start menu offers earlier systems in plain words — pick \u{201c}Start with yesterday's system\u{201d}. If no earlier system appears, ask for help.",
-        ));
+));
         rec_body.set_xalign(0.0);
         rec_body.set_wrap(true);
         rec_body.add_css_class("dim-label");
@@ -596,9 +643,8 @@ impl UpdatesPage {
         page.append(&recover_card);
 
         UpdatesPage {
-            page,
+            root,
             step_label,
-            step_spinner,
             step,
             prepared_doc: Rc::new(RefCell::new(None)),
             auto_cards,
@@ -617,6 +663,7 @@ impl UpdatesPage {
             config_view,
             build_btn,
             apply_btn,
+            apply_note,
             package_names,
         }
     }
@@ -625,12 +672,12 @@ impl UpdatesPage {
         TxUi {
             step: self.step.clone(),
             step_label: self.step_label.clone(),
-            step_spinner: self.step_spinner.clone(),
             results_label: self.results_label.clone(),
             results_list: self.results_list.clone(),
             build_btn: self.build_btn.clone(),
             primary_btn: self.apply_btn.clone(),
             status_banner: self.status_banner.clone(),
+            apply_note: self.apply_note.clone(),
         }
     }
 
@@ -641,10 +688,15 @@ impl UpdatesPage {
         let label = self.storage_usage.clone();
         crate::ui::async_task::run_on_main(
             std::time::Duration::from_millis(100),
-            move || match storage::store_usage_bytes() {
-                Some(bytes) => format!(
+            move || match storage::store_usage() {
+                Some(usage) if usage.exact => format!(
                     "The package store holds {} on this computer.",
-                    storage::human_bytes(bytes)
+                    storage::human_bytes(usage.bytes)
+                ),
+                // Summed from Nix's own records, which runs a little high.
+                Some(usage) => format!(
+                    "The package store holds about {} on this computer.",
+                    storage::human_bytes(usage.bytes)
                 ),
                 None => "Could not read the store size on this computer.".to_string(),
             },
@@ -667,6 +719,8 @@ impl UpdatesPage {
         let gens = generation::list_generations();
         if gens.is_empty() {
             let l = gtk4::Label::new(Some("No system versions could be read on this computer."));
+            l.set_wrap(true);
+            l.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
             l.set_xalign(0.0);
             l.add_css_class("dim-label");
             self.gens_list.append(&l);
@@ -714,17 +768,15 @@ impl UpdatesPage {
         let queued = document.pending_change_count(account);
         let ui = self.transaction_ui();
         ui.render();
-        if *self.step.borrow() == TxStep::Ready && queued == 0 {
-            // Apply disabled at zero: with nothing queued neither action does
-            // anything, so both stay greyed until a change is stored.
-            ui.build_btn.set_sensitive(false);
-            ui.primary_btn.set_sensitive(false);
-        }
+        // Never disable checking because "nothing is queued": the check is
+        // read-only, and an empty queue is a real instruction — applying it
+        // removes what the app manages. Blocking here stranded a user whose
+        // system already matched the app but whose state module was stale.
         // Desired-state-driven status: the Ready label must not claim changes
         // are ready when none are (packages + settings share the count).
         if *self.step.borrow() == TxStep::Ready {
             let label = if queued == 0 {
-                "No changes waiting.".to_string()
+                "Nothing queued — checking will rebuild your configuration as it is.".to_string()
             } else {
                 let suffix = if queued == 1 { "" } else { "s" };
                 format!("{queued} change{suffix} ready — nothing has been applied yet")
@@ -739,6 +791,8 @@ impl UpdatesPage {
                 "No package changes — your stored settings apply with the next update."
             };
             let l = gtk4::Label::new(Some(message));
+            l.set_wrap(true);
+            l.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
             l.set_xalign(0.0);
             l.add_css_class("dim-label");
             self.queue_list.append(&l);
@@ -753,6 +807,8 @@ impl UpdatesPage {
                     PackageScope::User => "user",
                 }
             )));
+            l.set_wrap(true);
+            l.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
             l.set_xalign(0.0);
             let row = gtk4::ListBoxRow::new();
             row.set_selectable(false);
@@ -772,9 +828,18 @@ impl UpdatesPage {
     ) {
         // Automatic upkeep cards: unified controls, wired like the Settings
         // page (mirror-reality preselection, always-visible Reset, validation).
+        // A toggle also re-applies the dependency greying on save.
+        let auto_cards = Rc::new(self.auto_cards.clone());
+        let desired_for_deps = desired.clone();
+        let save_outer = save.clone();
+        let save: Rc<dyn Fn()> = Rc::new(move || {
+            save_outer();
+            setting_card::apply_dependencies(&auto_cards, &desired_for_deps);
+        });
         for card in &self.auto_cards {
             card.wire(desired, save.clone());
         }
+        setting_card::apply_dependencies(&self.auto_cards, desired);
 
         // Storage upkeep: the run-now actions route through the sanctioned
         // helper, so they are enabled only when activation is (module+flag).
@@ -805,7 +870,7 @@ impl UpdatesPage {
         gens_rollback.set_tooltip_text(Some(
             "Use the \"Go back to the previous system\" button above to restore the previous generation. \
              This button is a duplicate kept for context; it cannot be activated separately.",
-        ));
+));
         if !activate {
             // Even if this were enabled, the reason would be the activation gate.
             // We leave it disabled with the duplicate explanation regardless.
@@ -815,7 +880,7 @@ impl UpdatesPage {
             // It exists only for context in the System versions card.
             gens_result.set_text(
                 "Use the primary \"Go back to the previous system\" button in the action bar to restore the previous generation.",
-            );
+);
         });
 
         let ui = self.transaction_ui();
@@ -1029,6 +1094,7 @@ fn start_activation(
                         result: activation::ActivateResult {
                             ok: false,
                             note: "The operation ended before a result was received.".into(),
+                            activated: false,
                             log: "activation worker disconnected before reporting its result"
                                 .into(),
                         },
@@ -1044,7 +1110,8 @@ fn start_activation(
 fn handle_activate_result(ar: ActivateResult, ui: &TxUi) {
     let event = match (ar.action, ar.result.ok) {
         (activation::ActivateAction::Switch, true) => TxEvent::ApplyOk,
-        (activation::ActivateAction::Switch, false) => TxEvent::ApplyFailed,
+        (activation::ActivateAction::Switch, false) if ar.result.activated => TxEvent::ApplyFailed,
+        (activation::ActivateAction::Switch, false) => TxEvent::ApplyNotActivated,
         (activation::ActivateAction::Rollback, true) => TxEvent::RollbackOk,
         (activation::ActivateAction::Rollback, false) => TxEvent::RollbackFailed,
     };
@@ -1082,6 +1149,79 @@ fn handle_activate_result(ar: ActivateResult, ui: &TxUi) {
     ui.render();
 }
 
+/// Give a button a spinner and a working label while it is the one being
+/// worked, and its normal label otherwise.
+///
+/// The child is built once and then toggled: GtkButton::set_label cannot put a
+/// label back after the child has been replaced with another widget, so
+/// swapping children would strand the button on its old text.
+fn set_button_busy(button: &gtk4::Button, idle: &str, working: &str, busy: bool) {
+    let row = match button.child().and_then(|c| c.downcast::<gtk4::Box>().ok()) {
+        Some(row) => row,
+        None => {
+            let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+            let spinner = libadwaita::Spinner::new();
+            spinner.set_visible(false);
+            let label = gtk4::Label::new(Some(idle));
+            row.append(&spinner);
+            row.append(&label);
+            button.set_child(Some(&row));
+            row
+        }
+    };
+    if let Some(spinner) = row.first_child() {
+        spinner.set_visible(busy);
+    }
+    if let Some(label) = row
+        .last_child()
+        .and_then(|c| c.downcast::<gtk4::Label>().ok())
+    {
+        label.set_text(if busy { working } else { idle });
+    }
+}
+
+#[cfg(test)]
+mod button_busy_tests {
+    use gtk4::prelude::*;
+
+    /// The pressed button must show a spinner and a working label, and must
+    /// return to its normal label afterwards. It also has to keep an
+    /// accessible name, which a custom child would otherwise hide.
+    #[test]
+    #[ignore = "needs a display; run under xvfb"]
+    fn busy_button_shows_a_spinner_then_restores_its_label() {
+        let _ = libadwaita::init();
+        let button = gtk4::Button::with_label("Check and build changes");
+        super::set_button_busy(&button, "Check and build changes", "Checking…", true);
+
+        let row = button
+            .child()
+            .and_then(|c| c.downcast::<gtk4::Box>().ok())
+            .expect("busy button needs a spinner row");
+        let spinner = row.first_child().expect("spinner");
+        assert!(
+            spinner.is_visible(),
+            "spinner must be visible while working"
+        );
+        let label = row
+            .last_child()
+            .and_then(|c| c.downcast::<gtk4::Label>().ok())
+            .expect("label");
+        assert_eq!(label.text(), "Checking…");
+
+        super::set_button_busy(&button, "Check and build changes", "Checking…", false);
+        let label = row
+            .last_child()
+            .and_then(|c| c.downcast::<gtk4::Label>().ok())
+            .expect("label");
+        assert_eq!(label.text(), "Check and build changes");
+        assert!(
+            !spinner.is_visible(),
+            "spinner must hide when the work ends"
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::classify_prepare;
@@ -1090,51 +1230,28 @@ mod tests {
     #[test]
     fn classify_prepare_ready_needs_a_green_candidate() {
         // packages green: ready
-        assert_eq!(
-            classify_prepare(true, false, false, Some(true)),
-            PrepareVerdict::Ready
-        );
+        assert_eq!(classify_prepare(true, Some(true)), PrepareVerdict::Ready);
         // settings-only queue, green build: also ready (settings share the queue)
-        assert_eq!(
-            classify_prepare(true, true, true, Some(true)),
-            PrepareVerdict::Ready
-        );
-        // truly nothing queued (no items and no settings): not queued
-        assert_eq!(
-            classify_prepare(true, true, false, Some(true)),
-            PrepareVerdict::NotQueued
-        );
+        assert_eq!(classify_prepare(true, Some(true)), PrepareVerdict::Ready);
+        // an empty queue that builds is ready: applying it removes what the
+        // app manages, which is a real change
+        assert_eq!(classify_prepare(true, Some(true)), PrepareVerdict::Ready);
     }
 
     #[test]
     fn classify_prepare_blocked_when_checks_or_build_fail() {
-        assert_eq!(
-            classify_prepare(false, false, false, Some(true)),
-            PrepareVerdict::Blocked
-        );
-        assert_eq!(
-            classify_prepare(true, false, false, Some(false)),
-            PrepareVerdict::Blocked
-        );
+        assert_eq!(classify_prepare(false, Some(true)), PrepareVerdict::Blocked);
+        assert_eq!(classify_prepare(true, Some(false)), PrepareVerdict::Blocked);
         // settings-only queue whose candidate build failed is blocked
-        assert_eq!(
-            classify_prepare(true, true, true, Some(false)),
-            PrepareVerdict::Blocked
-        );
+        assert_eq!(classify_prepare(true, Some(false)), PrepareVerdict::Blocked);
     }
 
     #[test]
     fn classify_prepare_without_system_config_is_honest() {
         // green checks but no candidate (non-NixOS / no config) must never read
         // as "ready" — the page must not claim nothing can be built is fine
-        assert_eq!(
-            classify_prepare(true, false, false, None),
-            PrepareVerdict::NoSystemConfig
-        );
+        assert_eq!(classify_prepare(true, None), PrepareVerdict::NoSystemConfig);
         // settings-only queue with no config to build for is equally honest
-        assert_eq!(
-            classify_prepare(true, true, true, None),
-            PrepareVerdict::NoSystemConfig
-        );
+        assert_eq!(classify_prepare(true, None), PrepareVerdict::NoSystemConfig);
     }
 }

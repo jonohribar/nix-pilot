@@ -3,7 +3,7 @@
 Status: decided (2026-11-21), revised from the D27 (2026-11-19) wording. The
 feature is a per-app **input choice** — the system channel or the newest
 channel — not a version picker. Feasibility history is in the decision log
-(`04-recommendations.md`, D27) and tracked as beads `9f3.9`.
+(`04-recommendations.md`, D27).
 
 ## The underlying want
 

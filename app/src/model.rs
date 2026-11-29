@@ -272,10 +272,13 @@ mod tests {
 
     #[test]
     fn committed_test_fixture_parses_with_linux_flags() {
-        // The committed app/testdata catalogue keeps headless/CI store tests
+        // The committed test/data catalogue keeps headless/CI store tests
         // functional without the generated index, and guards the model from
         // drifting away from the real index shape (linuxOK key and friends).
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/catalogue-index.json");
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../test/data/catalogue-index.json"
+        );
         let data = std::fs::read_to_string(path).expect("test fixture missing");
         let idx: CatalogueIndex = serde_json::from_str(&data).unwrap();
         assert!(idx.entries.len() >= 8, "fixture too small");

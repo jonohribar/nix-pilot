@@ -1,0 +1,5 @@
+# Every cargo invocation inside this repository, from any directory, builds
+# into one generated area, so no build output lands next to the sources.
+# The path is relative to this file's directory, the repository root.
+[build]
+target-dir = "_build/cargo"

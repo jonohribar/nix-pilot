@@ -5,6 +5,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk4::prelude::*;
+use libadwaita as adw;
+use libadwaita::prelude::AdwApplicationWindowExt;
 use log::error;
 
 use crate::desired_state::DesiredDoc;
@@ -28,14 +30,20 @@ fn wire_search_shortcut(search: &gtk4::SearchEntry, window: &gtk4::ApplicationWi
     window.add_controller(keys);
 }
 
-/// Wrap a page root in a vertical scrolled window so content taller than the
-/// window (Settings home, Updates with its upkeep cards, the recipe list) is
-/// reachable by scrolling rather than clipped off-screen.
+/// Wrap a page root in a scrolled window so content larger than the window
+/// (Settings home, Updates with its upkeep cards, the recipe list) is reachable
+/// by scrolling rather than clipped off-screen.
+///
+/// Both directions scroll. Clipping an axis is never acceptable: a child that
+/// will not shrink would otherwise put its controls permanently out of reach,
+/// which is a whole-page failure where a scrollbar is a mild annoyance.
 fn scrolled_page(child: &impl IsA<gtk4::Widget>) -> gtk4::ScrolledWindow {
     gtk4::ScrolledWindow::builder()
         .child(child)
         .vexpand(true)
-        .hscrollbar_policy(gtk4::PolicyType::Never)
+        .hexpand(true)
+        .hscrollbar_policy(gtk4::PolicyType::Automatic)
+        .vscrollbar_policy(gtk4::PolicyType::Automatic)
         .build()
 }
 
@@ -118,12 +126,16 @@ fn nav_item(
     b.set_halign(gtk4::Align::Fill);
     let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
     let l = gtk4::Label::new(Some(label));
+    l.set_wrap(true);
+    l.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
     l.set_halign(gtk4::Align::Start);
     l.set_xalign(0.0);
     l.set_hexpand(true);
     row.append(&l);
     let trailing_label = trailing.map(|text| {
         let t = gtk4::Label::new(Some(text));
+        t.set_wrap(true);
+        t.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         t.add_css_class("dim-label");
         t.set_margin_start(6);
         t.set_halign(gtk4::Align::End);
@@ -142,11 +154,20 @@ fn nav_item(
 }
 
 struct HeaderWidgets {
+    /// The header bar, which the toolbar view places above the content.
+    bar: gtk4::HeaderBar,
     back: gtk4::Button,
     pending: gtk4::Button,
 }
 
-fn build_header(window: &gtk4::ApplicationWindow) -> HeaderWidgets {
+/// Sidebar geometry, stated once. The width follows the window between these
+/// bounds, so the nav never shrinks below its longest label and never swallows
+/// the working area on a wide screen.
+const SIDEBAR_MIN_WIDTH: f64 = 180.0;
+const SIDEBAR_MAX_WIDTH: f64 = 260.0;
+const SIDEBAR_WIDTH_FRACTION: f64 = 0.19;
+
+fn build_header() -> HeaderWidgets {
     let header = gtk4::HeaderBar::new();
     let back = gtk4::Button::with_label("‹ Back to results");
     back.set_visible(false);
@@ -157,9 +178,12 @@ fn build_header(window: &gtk4::ApplicationWindow) -> HeaderWidgets {
     pending.add_css_class("dim-label");
     pending.set_visible(false);
     header.pack_end(&pending);
-    window.set_titlebar(Some(&header));
 
-    HeaderWidgets { back, pending }
+    HeaderWidgets {
+        bar: header,
+        back,
+        pending,
+    }
 }
 
 /// Load persisted state, preserving unreadable files before allowing writes.
@@ -330,7 +354,6 @@ fn build_sidebar(inputs: SidebarInputs<'_>) -> Sidebar {
         global_search,
     } = inputs;
     let sidebar = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-    sidebar.set_width_request(240);
     sidebar.add_css_class("np-sidebar");
     // The app-wide search sits atop the sidebar, above the surface nav; it
     // spans apps + settings, so it cannot live inside one surface.
@@ -358,6 +381,8 @@ fn build_sidebar(inputs: SidebarInputs<'_>) -> Sidebar {
     // sidebar (under a section header) and selects the category page shown on
     // the right, so there is no drill-in or hidden second level.
     let settings_head = gtk4::Label::new(Some("Settings"));
+    settings_head.set_wrap(true);
+    settings_head.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
     settings_head.add_css_class("dim-label");
     settings_head.add_css_class("nav-section");
     settings_head.set_xalign(0.0);
@@ -560,13 +585,19 @@ pub fn run(
     nix: Option<std::path::PathBuf>,
 ) {
     install_np_css();
-    let window = gtk4::ApplicationWindow::builder()
+    // Adw window: libadwaita sizes and styles it as a GNOME app window. The rest
+    // of the shell keeps the plain GTK type it already composes against.
+    // Dev hook: the UI harness needs to check a snapped, small window, so it
+    // may ask for a size. Unset means the normal desktop size.
+    let (default_w, default_h) = window_size_from_env();
+    let adw_window = adw::ApplicationWindow::builder()
         .application(app)
         .title("nix-pilot")
-        .default_width(1180)
-        .default_height(840)
+        .default_width(default_w)
+        .default_height(default_h)
         .build();
-    let header = build_header(&window);
+    let window: gtk4::ApplicationWindow = adw_window.clone().upcast();
+    let header = build_header();
     let catalogue = store_search::StoreSearch::new();
     let global = global_search::GlobalSearch::new();
     let full_entries = entries;
@@ -657,19 +688,30 @@ pub fn run(
     let stack = gtk4::Stack::new();
     *stack_handle.borrow_mut() = Some(stack.clone());
     stack.set_transition_type(gtk4::StackTransitionType::Crossfade);
+    // Size to the visible page only. Homogeneous stacks take the largest
+    // minimum over every child, so one wide page (the setup screen) would stop
+    // the whole window shrinking and made snapping impossible.
+    stack.set_hhomogeneous(false);
+    stack.set_vhomogeneous(false);
     stack.add_named(&catalogue.page, Some("list")); // the store list scrolls internally
     stack.add_named(&scrolled_page(&detail.page), Some("detail"));
     stack.add_named(&scrolled_page(&global.page), Some("global-search"));
     // Tall surfaces scroll; a plain Box would push content below the window
     // edge with no way to reach it. Wrap them so everything is shown.
-    stack.add_named(&scrolled_page(&updates.page), Some("updates"));
+    stack.add_named(&updates.root, Some("updates"));
     stack.add_named(&scrolled_page(&settings.page), Some("settings"));
     stack.add_named(&scrolled_page(&your_system.page), Some("your-system"));
     // First-run: until the user's config references nix-pilot, the setup
     // page is the initial surface. Demo/screenshot mode always starts in the
     // store (dev hook; the harness has no integrated config to detect).
     let setup = Rc::new(setup_page::SetupPage::new(&window, &stack));
-    stack.add_named(&setup.page, Some("setup"));
+    // Clamp caps how wide the setup copy grows without imposing a minimum, so
+    // the page keeps its comfortable width and the window stays shrinkable.
+    let setup_clamped = adw::Clamp::builder()
+        .maximum_size(720)
+        .child(&setup.page)
+        .build();
+    stack.add_named(&setup_clamped, Some("setup"));
     {
         // Re-run detection whenever the setup page is shown, so reopening it
         // from Settings reflects the current integration state.
@@ -741,10 +783,31 @@ pub fn run(
     wire_settings_live_refresh(&ctx);
     wire_dev_hooks(&ctx);
 
-    let body = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
-    body.append(&sidebar.sidebar);
-    body.append(&stack);
-    window.set_child(Some(&body));
+    // A split view, not a hand-made Box: libadwaita owns the panel's width,
+    // its collapse behaviour on narrow windows, and its scrolling.
+    let body = adw::OverlaySplitView::new();
+    // The sidebar holds the search box and every category, so on a short
+    // window the lower items would otherwise be unreachable. The split view
+    // does not scroll its sidebar child; this does.
+    let sidebar_scroll = gtk4::ScrolledWindow::builder()
+        .child(&sidebar.sidebar)
+        .hscrollbar_policy(gtk4::PolicyType::Never)
+        .vscrollbar_policy(gtk4::PolicyType::Automatic)
+        .propagate_natural_height(false)
+        .build();
+    body.set_sidebar(Some(&sidebar_scroll));
+    body.set_content(Some(&stack));
+    body.set_pin_sidebar(true);
+    body.set_show_sidebar(true);
+    body.set_min_sidebar_width(SIDEBAR_MIN_WIDTH);
+    body.set_max_sidebar_width(SIDEBAR_MAX_WIDTH);
+    body.set_sidebar_width_fraction(SIDEBAR_WIDTH_FRACTION);
+    // Adw window shape: a toolbar view owns the header and the content.
+    // GtkWindow::set_titlebar is rejected on an AdwApplicationWindow.
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&ctx.header.bar);
+    toolbar.set_content(Some(&body));
+    adw_window.set_content(Some(&toolbar));
 
     wire_pending(&ctx);
     wire_back(&ctx);
@@ -863,4 +926,19 @@ fn wire_global_search(ctx: &ShellContext) {
         on_return_to_store,
         on_global_selection,
     );
+}
+
+/// Window size from `NIX_PILOT_WINDOW_SIZE=WxH`, else the desktop default.
+fn window_size_from_env() -> (i32, i32) {
+    const DEFAULT: (i32, i32) = (1180, 840);
+    let Ok(raw) = std::env::var("NIX_PILOT_WINDOW_SIZE") else {
+        return DEFAULT;
+    };
+    let Some((w, h)) = raw.split_once('x') else {
+        return DEFAULT;
+    };
+    match (w.trim().parse(), h.trim().parse()) {
+        (Ok(w), Ok(h)) if w >= 320 && h >= 240 => (w, h),
+        _ => DEFAULT,
+    }
 }

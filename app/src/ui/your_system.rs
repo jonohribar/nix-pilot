@@ -12,12 +12,17 @@ use gtk4::prelude::*;
 use crate::desired_state::{DesiredDoc, PackageScope};
 use crate::model::PackageNames;
 use crate::settings;
+use crate::system::release;
 
 /// Readable summary of selected packages and settings with removal actions.
 pub struct YourSystemPage {
     /// Root widget for the Your System surface.
     pub page: gtk4::Box,
     list: gtk4::ListBox,
+    /// Which NixOS release runs here, with any apps pinned to unstable.
+    release: gtk4::Label,
+    /// The configuration this app drives in the flake.
+    driving: gtk4::Label,
     account: String,
     package_names: Rc<PackageNames>,
 }
@@ -26,11 +31,11 @@ impl YourSystemPage {
     /// Build the page for the account whose per-user packages are shown.
     pub fn new(account: &str, package_names: Rc<PackageNames>) -> YourSystemPage {
         let page = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
-        page.set_margin_top(18);
-        page.set_margin_start(28);
-        page.set_margin_end(28);
+        crate::ui::widgets::page_frame(&page);
 
         let heading = gtk4::Label::new(Some("Your system"));
+        heading.set_wrap(true);
+        heading.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         heading.add_css_class("title-2");
         heading.set_xalign(0.0);
         page.append(&heading);
@@ -45,12 +50,31 @@ impl YourSystemPage {
         blurb.add_css_class("dim-label");
         page.append(&blurb);
 
+        // Which release this computer runs. Reported, never offered for change:
+        // it comes from the configuration the user already has.
+        let release = gtk4::Label::new(None);
+        release.set_xalign(0.0);
+        release.set_wrap(true);
+        release.add_css_class("dim-label");
+        release.set_visible(false);
+        page.append(&release);
+
+        // Which configuration the app drives (see refresh).
+        let driving = gtk4::Label::new(None);
+        driving.set_xalign(0.0);
+        driving.set_wrap(true);
+        driving.add_css_class("dim-label");
+        driving.set_visible(false);
+        page.append(&driving);
+
         let list = gtk4::ListBox::new();
         page.append(&list);
 
         YourSystemPage {
             page,
             list,
+            release,
+            driving,
             account: account.to_string(),
             package_names,
         }
@@ -58,6 +82,36 @@ impl YourSystemPage {
 
     /// Rebuild the list from the current desired document.
     pub fn refresh(&self, desired: &Rc<RefCell<DesiredDoc>>, on_change: &Rc<dyn Fn()>) {
+        // Which configuration the app drives, so the choice is visible rather
+        // than implicit in the machine's hostname. Naming it evaluates the
+        // flake, which can take seconds on a cold store, so it is asked for
+        // off the GTK thread and filled in when it arrives.
+        let label = self.driving.clone();
+        crate::ui::async_task::run_on_main(
+            std::time::Duration::from_millis(100),
+            || {
+                crate::config_source::resolve_config_root().and_then(|root| match root.kind {
+                    crate::config_source::ConfigKind::Flake => {
+                        crate::config_source::flake_attribute(&root.path)
+                    }
+                    crate::config_source::ConfigKind::Classic => None,
+                })
+            },
+            move |result| match result.ok().flatten() {
+                Some(name) => {
+                    label.set_text(&format!("Driving configuration: {name}"));
+                    label.set_visible(true);
+                }
+                None => label.set_visible(false),
+            },
+        );
+        match release::describe_for(&desired.borrow()) {
+            Some(text) => {
+                self.release.set_text(&text);
+                self.release.set_visible(true);
+            }
+            None => self.release.set_visible(false),
+        }
         while let Some(child) = self.list.first_child() {
             self.list.remove(&child);
         }
@@ -98,6 +152,8 @@ impl YourSystemPage {
                 "Nothing chosen yet — add packages from the store, or change a \
                  setting in Settings.",
             ));
+            l.set_wrap(true);
+            l.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
             l.set_xalign(0.0);
             l.add_css_class("dim-label");
             self.list.append(&l);
@@ -130,6 +186,8 @@ impl YourSystemPage {
                 let boxed = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
                 let head = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
                 let label_w = gtk4::Label::new(Some(&label));
+                label_w.set_wrap(true);
+                label_w.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
                 label_w.add_css_class("heading");
                 label_w.set_xalign(0.0);
                 head.append(&label_w);
@@ -140,6 +198,8 @@ impl YourSystemPage {
                     info.set_tooltip_text(Some(s.details));
                     head.append(&info);
                     let value_w = gtk4::Label::new(Some(&value_text));
+                    value_w.set_wrap(true);
+                    value_w.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
                     value_w.set_halign(gtk4::Align::End);
                     value_w.set_hexpand(true);
                     value_w.set_xalign(1.0);
@@ -153,6 +213,8 @@ impl YourSystemPage {
                     boxed.append(&blurb_w);
                 } else {
                     let value_w = gtk4::Label::new(Some(&value_text));
+                    value_w.set_wrap(true);
+                    value_w.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
                     value_w.set_halign(gtk4::Align::End);
                     value_w.set_hexpand(true);
                     value_w.set_xalign(1.0);
@@ -166,10 +228,14 @@ impl YourSystemPage {
                 // Packages: a single-line row (no summary or value wording).
                 let boxed = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
                 let label_w = gtk4::Label::new(Some(&label));
+                label_w.set_wrap(true);
+                label_w.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
                 label_w.set_xalign(0.0);
                 label_w.set_hexpand(true);
                 label_w.set_ellipsize(gtk4::pango::EllipsizeMode::End);
                 let scope_w = gtk4::Label::new(Some(&scope));
+                scope_w.set_wrap(true);
+                scope_w.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
                 scope_w.add_css_class("dim-label");
                 boxed.append(&label_w);
                 boxed.append(&scope_w);

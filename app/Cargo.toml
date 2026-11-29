@@ -4,9 +4,26 @@ version = "0.1.0"
 edition = "2021"
 description = "nix-pilot desktop client: Settings, Software Store, Updates (Rust + GTK4 + libadwaita)"
 
+[features]
+# Development tools only: the installed package builds without them.
+devtools = []
+# Test-only overrides (NIX_PILOT_TEST_*): the installed package builds
+# without them, so the shipped binary cannot honour those variables.
+test-hooks = []
+
+[[bin]]
+name = "proto"
+path = "../tools/proto.rs"
+required-features = ["devtools"]
+
+[[bin]]
+name = "wireframe"
+path = "../tools/wireframe.rs"
+required-features = ["devtools"]
+
 [dependencies]
+libadwaita = { version = "0.7", features = ["v1_6"] }
 gtk4 = "0.9"
-libadwaita = "0.7"
 glib = "0.20"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

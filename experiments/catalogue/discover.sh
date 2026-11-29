@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Discovery probe: for each candidate package, fetch its outputs from the
-# binary cache (no local build) and scan them for .desktop entries and
+# binary cache (no local build) and scan them for.desktop entries and
 # AppStream metainfo. Answers the unproven half: "is output-derived desktop
 # data discoverable for real GUI candidates, and how often?"
 set -u
@@ -27,7 +27,7 @@ for pkg in "$@"; do
   done
   secs=$(node -e "console.log(((($t1)-($t0))/1000).toFixed(1))")
   echo "  fetch+scan seconds: $secs"
-  echo "  .desktop entries: $desks"
+  echo ".desktop entries: $desks"
   for f in $dlist; do echo "    $f"; done
   echo "  metainfo files: $metas"
   for f in $mlist; do echo "    $f"; done

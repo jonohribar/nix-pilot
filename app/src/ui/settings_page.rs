@@ -8,13 +8,15 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk4::prelude::*;
+use libadwaita as adw;
+use libadwaita::prelude::PreferencesGroupExt;
 
 use crate::account::{self, AccountPresence};
 use crate::config_source::ConfigRoot;
 use crate::desired_state::{AccountProfile, DesiredDoc};
 use crate::settings;
 use crate::setup;
-use crate::ui::setting_card::{refresh_live_values, SettingCard};
+use crate::ui::setting_card::{apply_dependencies, refresh_live_values, SettingCard};
 
 /// Settings surface containing the profile, category navigation, and controls.
 pub struct SettingsPage {
@@ -49,12 +51,14 @@ impl SettingsPage {
         // a drill-in home page).
         let stack = gtk4::Stack::new();
         stack.set_transition_type(gtk4::StackTransitionType::Crossfade);
-        stack.set_margin_top(18);
-        stack.set_margin_start(28);
-        stack.set_margin_end(28);
+        crate::ui::widgets::page_frame(&stack);
         stack.set_vexpand(true);
 
         let mut cat_pages: std::collections::BTreeMap<&'static str, gtk4::Box> =
+            std::collections::BTreeMap::new();
+        // One preference group per category: libadwaita draws the card and the
+        // row separators, so no page builds its own boxed container.
+        let mut cat_groups: std::collections::BTreeMap<&'static str, adw::PreferencesGroup> =
             std::collections::BTreeMap::new();
         // Categories are (label, summary, child-id) triples: the page title
         // is the label and the stack/map key is the id, so the sidebar buttons
@@ -64,6 +68,10 @@ impl SettingsPage {
             let page = category_page(title);
             stack.add_named(&page, Some(child));
             cat_pages.insert(child, page);
+            let group = adw::PreferencesGroup::new();
+            group.set_hexpand(true);
+            group.set_halign(gtk4::Align::Fill);
+            cat_groups.insert(child, group);
         }
 
         let mut cards = Vec::new();
@@ -71,8 +79,11 @@ impl SettingsPage {
         // not here; this surface builds only its own categories.
         for spec in settings::SPECS.iter().filter(|s| s.category != "updates") {
             let card = SettingCard::new(spec);
-            cat_pages[spec.category].append(card.card());
+            cat_groups[spec.category].add(card.row());
             cards.push(card);
+        }
+        for (_title, _summary, child) in settings::SETTINGS_CATEGORIES {
+            cat_pages[child].append(&cat_groups[child]);
         }
 
         // Integration card (top of System): nix-pilot connection status, setup
@@ -302,9 +313,71 @@ impl SettingsPage {
     /// Invalid setting values remain out of desired state and are marked on
     /// their controls. Account and SSH-key edits are wired here as well.
     pub fn wire(&self, desired: &Rc<RefCell<DesiredDoc>>, save: Rc<dyn Fn()>) {
+        // A toggle must grey or ungrey its dependants straight away, so every
+        // save also re-applies the dependency state.
+        // The device name is not just a preference: NixOS selects the flake's
+        // configuration by name, so show which systems exist and flag a name
+        // that matches none — the mistake that once broke every read.
+        // Listing the flake's systems evaluates the flake. It fills a hint
+        // that only matters once the user edits the field, so it is fetched
+        // off the GTK thread instead of delaying the window.
+        let offered: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
+        let device_card = self
+            .cards
+            .iter()
+            .find(|card| card.key == "networking.hostName")
+            .cloned();
+        let refresh_device_hint: Rc<dyn Fn()> = Rc::new({
+            let offered = offered.clone();
+            let desired = desired.clone();
+            let device_card = device_card.clone();
+            move || {
+                let Some(card) = device_card.as_ref() else {
+                    return;
+                };
+                let typed = settings::stored_str(&desired.borrow().settings, card.key)
+                    .unwrap_or_else(|| card.effective_str());
+                let offered = offered.borrow();
+                card.set_hint(crate::config_source::hostname_hint(&typed, &offered).as_deref());
+            }
+        });
+        let cards = Rc::new(self.cards.clone());
+        let desired_for_deps = desired.clone();
+        let save_outer = save.clone();
+        let hint_for_save = refresh_device_hint.clone();
+        let save: Rc<dyn Fn()> = Rc::new(move || {
+            save_outer();
+            apply_dependencies(&cards, &desired_for_deps);
+            hint_for_save();
+        });
+        refresh_device_hint();
+        {
+            let offered = offered.clone();
+            let refresh = refresh_device_hint.clone();
+            crate::ui::async_task::run_on_main(
+                std::time::Duration::from_millis(100),
+                || {
+                    crate::config_source::resolve_config_root()
+                        .map(|root| match root.kind {
+                            crate::config_source::ConfigKind::Flake => {
+                                crate::config_source::flake_attributes(&root.path)
+                            }
+                            crate::config_source::ConfigKind::Classic => Vec::new(),
+                        })
+                        .unwrap_or_default()
+                },
+                move |result| {
+                    if let Ok(names) = result {
+                        *offered.borrow_mut() = names;
+                        refresh();
+                    }
+                },
+            );
+        }
         for card in &self.cards {
             card.wire(desired, save.clone());
         }
+        apply_dependencies(&self.cards, desired);
 
         // SSH authorized keys: debounced save of the multi-line editor.
         let account = self.account.clone();
@@ -412,32 +485,32 @@ impl SettingsPage {
                         add_btn.set_sensitive(true);
                         accounts_status.set_text(
                             "Could not check this account name. Try again before adding it.",
-                        );
+);
                         return;
                     };
                     add_btn.set_sensitive(true);
                     if add_name.text().trim() != checked_name {
                         accounts_status
-                            .set_text("The account name changed; check it again.");
+.set_text("The account name changed; check it again.");
                         return;
                     }
                     match presence {
                         AccountPresence::Exists => accounts_status.set_text(&format!(
                             "\u{201c}{checked_name}\u{201d} already exists on this system — the app cannot own it."
-                        )),
+)),
                         AccountPresence::NotFound => {
                             finish_add(
                                 checked_name,
                                 add_full.text().to_string(),
                                 add_admin.is_active(),
-                            )
+)
                         }
                         AccountPresence::QueryFailed => accounts_status.set_text(
                             "Could not check this account name. Try again before adding it.",
-                        ),
+),
                     }
                 },
-            );
+);
         });
     }
 
@@ -474,7 +547,13 @@ impl SettingsPage {
 fn category_page(title: &str) -> gtk4::Box {
     let page = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     page.set_vexpand(true);
+    // Every category fills the same column. Without this each page is as
+    // wide as its own content, so switching category resizes the surface.
+    page.set_hexpand(true);
+    page.set_halign(gtk4::Align::Fill);
     let heading = gtk4::Label::new(Some(title));
+    heading.set_wrap(true);
+    heading.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
     heading.add_css_class("title-2");
     heading.set_xalign(0.0);
     page.append(&heading);
@@ -497,6 +576,8 @@ fn refresh_accounts(container: &gtk4::Box, desired: &Rc<RefCell<DesiredDoc>>, sa
             text.push_str(" (administrator)");
         }
         let label = gtk4::Label::new(Some(&text));
+        label.set_wrap(true);
+        label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         label.set_hexpand(true);
         label.set_xalign(0.0);
         let remove = gtk4::Button::with_label("Remove");

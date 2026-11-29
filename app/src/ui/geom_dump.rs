@@ -30,6 +30,8 @@ pub struct Node {
     pub visible: bool,
     pub sensitive: bool,
     pub focused: bool,
+    /// Whether a scrolling ancestor can bring this unit into view.
+    pub scrollable: bool,
 }
 
 /// The whole-window snapshot: geometry, the visible surface, and units.
@@ -106,6 +108,7 @@ fn collect_into(w: &gtk4::Widget, toplevel: &gtk4::Widget, out: &mut Vec<Node>) 
                 visible: w.is_visible(),
                 sensitive: w.is_sensitive(),
                 focused: w.has_focus(),
+                scrollable: in_scroll_area(w),
             });
         }
     }
@@ -125,6 +128,18 @@ fn has_text(w: &gtk4::Widget) -> bool {
 
 /// Whether a classified widget between `w` and the toplevel already captures
 /// `w`'s text in its own label (so `w` must not be emitted again).
+/// Whether the unit sits inside a scrolling area that can reveal it.
+fn in_scroll_area(w: &gtk4::Widget) -> bool {
+    let mut parent = w.parent();
+    while let Some(p) = parent {
+        if p.downcast_ref::<gtk4::ScrolledWindow>().is_some() {
+            return true;
+        }
+        parent = p.parent();
+    }
+    false
+}
+
 fn has_classified_ancestor(w: &gtk4::Widget, toplevel: &gtk4::Widget) -> bool {
     let mut parent = w.parent();
     while let Some(p) = parent {
@@ -153,7 +168,7 @@ pub fn render(snapshot: &Snapshot) -> String {
             out.push(',');
         }
         out.push_str(&format!(
-            "{{\"id\":{i},\"kind\":\"{}\",\"role\":\"{}\",\"name\":\"{}\",\"label\":\"{}\",\"x\":{},\"y\":{},\"w\":{},\"h\":{},\"visible\":{},\"sensitive\":{},\"focused\":{}}}",
+            "{{\"id\":{i},\"kind\":\"{}\",\"role\":\"{}\",\"name\":\"{}\",\"label\":\"{}\",\"x\":{},\"y\":{},\"w\":{},\"h\":{},\"visible\":{},\"sensitive\":{},\"focused\":{},\"scrollable\":{}}}",
             n.kind,
             escape(&n.role),
             escape(&n.name),
@@ -164,7 +179,8 @@ pub fn render(snapshot: &Snapshot) -> String {
             n.h,
             n.visible,
             n.sensitive,
-            n.focused
+            n.focused,
+            n.scrollable
         ));
     }
     out.push_str("]}");
@@ -252,6 +268,7 @@ mod tests {
             visible: true,
             sensitive: true,
             focused: false,
+            scrollable: false,
         }
     }
 

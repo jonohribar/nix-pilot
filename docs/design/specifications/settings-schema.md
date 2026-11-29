@@ -99,7 +99,7 @@ The module the app contributes is **additive** (D21 pointer import): it merges
 what "create / edit / remove an account" can honestly mean:
 
 - **The app owns the accounts it creates.** Add = emit
-  `users.users.<name> = { isNormalUser = true; description = ...; }` in the
+  `users.users.<name> = { isNormalUser = true; description =...; }` in the
   desired-state module; remove = drop that definition. Because the app owns
   the definition, removing it cleanly un-creates the account on the next
   generation.
