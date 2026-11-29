@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+# nix-shell reaches for <nixpkgs> for its own bash; the runner has no channel.
+env:
+  NIX_PATH: nixpkgs=flake:nixpkgs
+
 jobs:
   code:
     name: Format, lint and unit tests

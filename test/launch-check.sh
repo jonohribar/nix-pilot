@@ -98,9 +98,19 @@ INNER
 # Bounded end to end: a stall is a failure, never a hang. The result file
 # records the verdict, so even if this session's teardown lingers and the
 # timeout must SIGKILL it, success is not lost.
-timeout --kill-after=5 60 dbus-run-session -- bash "$TEST_HOME/inner.sh" || true
+# Use the session.conf that ships with dbus, so this works where the host has
+# no /etc/dbus-1 (a CI runner); resolve the real store path in case
+# dbus-run-session is a wrapper or a symlink.
+DBUS_BIN=$(readlink -f "$(command -v dbus-run-session)")
+DBUS_SESSION_CONF="${DBUS_BIN%/bin/dbus-run-session}/share/dbus-1/session.conf"
+if [ ! -f "$DBUS_SESSION_CONF" ]; then
+	echo "smoke: dbus session config not found at $DBUS_SESSION_CONF" >&2
+	exit 1
+fi
+timeout --kill-after=5 60 dbus-run-session --config-file="$DBUS_SESSION_CONF" \
+	-- bash "$TEST_HOME/inner.sh" || true
 if [ -f "$TEST_HOME/result" ]; then
 	exit "$(cat "$TEST_HOME/result")"
 fi
-echo "smoke: runner timed out without a result" >&2
+echo "smoke: no result — the session bus did not start" >&2
 exit 1
