@@ -21,7 +21,7 @@ def test_session_env_preparation():
             catalogue_path="/fake/catalogue.json",
             config_dir="/fake/config",
             dump_file=dump_file,
-        )
+)
 
         # Check that temp directories would be created
         assert "np-drive-" in session.test_home
@@ -65,7 +65,7 @@ def test_session_script_generation():
         dump_file="/tmp/dump.json",
         catalogue_path="/fake/cat.json",
         config_dir="/fake/config",
-    )
+)
     session.test_home = "/tmp/test-session"
     session.runtime_dir = "/tmp/test-session/runtime"
     session.data_dir = "/tmp/test-session/data"

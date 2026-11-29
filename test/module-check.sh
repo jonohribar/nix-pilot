@@ -8,7 +8,7 @@ MOD="$(cd "$(dirname "$0")/../nixos-module" && pwd)/nix-pilot.nix"
 TMP=$(mktemp -d /tmp/nix-pilot-modcheck-XXXX)
 trap 'rm -rf "$TMP"' EXIT
 cat > "$TMP/config.nix" <<EOF
-{ config, pkgs, lib, ... }:
+{ config, pkgs, lib,... }:
 {
   imports = [ <nixpkgs/nixos/modules/virtualisation/qemu-vm.nix> $MOD ];
   system.stateVersion = "26.05";

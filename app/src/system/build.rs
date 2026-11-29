@@ -213,7 +213,7 @@ mod tests {
     fn classic_root_builds_with_pinned_config() {
         let fixture = Fixture::new("classic-build");
         let rebuild = fake_rebuild(&fixture.0);
-        std::fs::write(fixture.0.join("configuration.nix"), "{ ... }: { }").unwrap();
+        std::fs::write(fixture.0.join("configuration.nix"), "{... }: { }").unwrap();
         std::env::set_var("NIXOS_REBUILD_BIN", &rebuild);
 
         let root = ConfigRoot {
@@ -256,11 +256,11 @@ mod tests {
         std::fs::write(
             fixture.0.join("config.nix"),
             format!(
-                "{{ config, pkgs, lib, ... }}:\n{{\n  imports = [ <nixpkgs/nixos> {} ];\n  system.stateVersion = \"26.05\";\n}}\n",
+                "{{ config, pkgs, lib,... }}:\n{{\n  imports = [ <nixpkgs/nixos> {} ];\n  system.stateVersion = \"26.05\";\n}}\n",
                 state.display()
-            ),
-        )
-        .unwrap();
+),
+)
+.unwrap();
         let root = ConfigRoot {
             path: fixture.0.clone(),
             kind: ConfigKind::Classic,

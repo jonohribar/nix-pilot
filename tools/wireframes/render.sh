@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Wireframe renderer: compile every page-*.blp to GTK .ui, then run the
+# Wireframe renderer: compile every page-*.blp to GTK.ui, then run the
 # navigable prototype under Xvfb for each state and screenshot it.
 # Outputs proto-<state>.png next to the sources.
 #
@@ -12,7 +12,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p build
 
-BIN="$(cd .. && pwd)/target/debug/proto"
+REPO="$(cd../.. && pwd)"
+BIN="$REPO/_build/cargo/debug/proto"
 CSS="$(pwd)/style.css"
 OUT="$(pwd)"
 TEST_CONFIG="$(mktemp -d)"

@@ -1,21 +1,13 @@
 # nix-pilot AT-SPI integration test shell.
 # Provides Xvfb, dbus, at-spi2-core, python3 + pygobject3, dogtail for
 # driving the GTK4 app via its accessibility tree.
-# Usage: nix-shell app/test-atspi.nix
+# Usage: nix-shell test/shell.nix
 {
   pkgs ? (builtins.getFlake "nixpkgs").legacyPackages.x86_64-linux,
 }: with pkgs.lib;
 let
-  schemas-dir = p:
-    let dir = "${p}/share/gsettings-schemas";
-    in if builtins.pathExists dir then
-      let dirs = builtins.attrNames (builtins.readDir dir);
-      in "${dir}/${builtins.head dirs}"
-    else null;
-  GSETTINGS_SCHEMAS_PATH = builtins.concatStringsSep ":"
-    (builtins.filter (x: x != null)
-      (builtins.map schemas-dir
-        [ pkgs.gsettings-desktop-schemas pkgs.gtk4 pkgs.libadwaita pkgs.gtk3 ]));
+  # One definition of the schema path, shared with the dev shell.
+  common = import ../nix/shell-common.nix { inherit pkgs; };
 in
 pkgs.mkShell {
   name = "nix-pilot-atspi-test";
@@ -52,7 +44,7 @@ pkgs.mkShell {
 
   # Ensure GTK4's GSettings (accessibility control) resolves against the
   # real package schema dirs.
-  inherit GSETTINGS_SCHEMAS_PATH;
+  GSETTINGS_SCHEMAS_PATH = common.GSETTINGS_SCHEMAS_PATH;
 
   # at-spi-bus-launcher installs to libexec, not bin, so it is not on PATH
   # by default; without it the a11y registry never starts and the app never

@@ -76,7 +76,7 @@ impl std::fmt::Display for ConfigValueError {
 
 /// The evaluator's actual complaint, in one line.
 ///
-/// Nix prints a trace first and the real message last, as `error: ...`. Taking
+/// Nix prints a trace first and the real message last, as `error:...`. Taking
 /// the first line yields a bare "error:" with nothing after it, which explains
 /// nothing. A bare `error:` falls through to the line that follows it.
 fn first_line(text: &str) -> String {

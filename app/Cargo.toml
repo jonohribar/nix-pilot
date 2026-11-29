@@ -4,20 +4,8 @@ version = "0.1.0"
 edition = "2021"
 description = "nix-pilot desktop client: Settings, Software Store, Updates (Rust + GTK4 + libadwaita)"
 
-[dependencies]
-libadwaita = { version = "0.7", features = ["v1_6"] }
-gtk4 = "0.9"
-glib = "0.20"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-which = "6"
-log = "0.4"
-env_logger = "0.11"
-libc = "0.2"
-
-# Development tools, not part of the product: building them needs the
-# `devtools` feature, so the installed package contains only the app.
 [features]
+# Development tools only: the installed package builds without them.
 devtools = []
 
 [[bin]]
@@ -29,3 +17,14 @@ required-features = ["devtools"]
 name = "wireframe"
 path = "../tools/wireframe.rs"
 required-features = ["devtools"]
+
+[dependencies]
+libadwaita = { version = "0.7", features = ["v1_6"] }
+gtk4 = "0.9"
+glib = "0.20"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+which = "6"
+log = "0.4"
+env_logger = "0.11"
+libc = "0.2"

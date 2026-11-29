@@ -10,17 +10,17 @@
 #   switch-to-configuration switch
 #   nix-env -p /nix/var/nix/profiles/system --rollback + switch
 #
-# Usage: ./vm-activation-test.sh   (just app vm-probe)
+# Usage:./vm-activation-test.sh   (just app vm-probe)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-TMP=$(mktemp -d /tmp/nix-pilot-vm-XXXX)
+TMP=$(mktemp -d /tmp/-XXXX)
 trap 'rm -rf "$TMP"' EXIT
 
 # candidate config: minimal system + one extra package (hello). Importing the
 # qemu-vm module gives it the root fs/loader a standalone toplevel needs.
 cat > "$TMP/candidate.nix" <<'EOF'
-{ config, pkgs, lib, ... }:
+{ config, pkgs, lib,... }:
 {
   imports = [ <nixpkgs/nixos/modules/virtualisation/qemu-vm.nix> ];
   system.stateVersion = "26.05";
@@ -43,7 +43,7 @@ pkgs.testers.runNixOSTest {
   name = "nix-pilot-activation";
   # tiny machine; the candidate is registered into its store so nix-env can
   # adopt it as a generation without any network inside the VM
-  nodes.machine = { ... }: {
+  nodes.machine = {... }: {
     system.stateVersion = "26.05";
     virtualisation.pathsInNixDB = [ candidate ];
     virtualisation.memorySize = 1536;

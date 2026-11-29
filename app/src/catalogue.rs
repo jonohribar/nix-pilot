@@ -103,7 +103,7 @@ fn fetch_remote_with_sidecar(url: &str) -> Result<(Vec<u8>, String), String> {
     let raw = fetch_with_curl(&curl, url)?;
     let sidecar_url = format!("{}.sha256", url);
     let sidecar = fetch_with_curl(&curl, &sidecar_url)
-        .map_err(|e| format!("remote catalogue missing .sha256 sidecar: {e}"))?;
+        .map_err(|e| format!("remote catalogue missing.sha256 sidecar: {e}"))?;
     let sidecar =
         String::from_utf8(sidecar).map_err(|_| "sidecar is not valid UTF-8".to_string())?;
     let sidecar = sidecar.trim().to_string();

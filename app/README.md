@@ -63,7 +63,7 @@ tests.
 ## Dev shell + run
 
 ```sh
-nix-shell app/shell.nix          # gives cargo/rustc + GTK4 + libadwaita (pinned nixpkgs)
+nix-shell app/dev-shell.nix          # gives cargo/rustc + GTK4 + libadwaita (pinned nixpkgs)
 cd app
 cargo build
 cargo run                        # index auto-detected from repo-root or phase0 cwd;

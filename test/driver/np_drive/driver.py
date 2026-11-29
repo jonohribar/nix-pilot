@@ -2,7 +2,7 @@
 """
 AT-SPI driver for np-drive.
 
-Absorbs the existing app/scripts/a11y/driver.py helpers (AtspiDriver:
+Absorbs the existing test/accessibility/driver.py helpers (AtspiDriver:
 click, find_by_role, find_by_role_and_name, wait_for_window, atspi_session,
 find_sidebar_nav, find_search_entry) keeping that API intact so
 test_nav_settings.py and test_search.py still work.
@@ -36,7 +36,7 @@ except ImportError:
     pass
 
 # Import our snapshot types
-from .snapshot import Unit, Snapshot, parse_snapshot
+from.snapshot import Unit, Snapshot, parse_snapshot
 
 
 @dataclass
@@ -154,7 +154,7 @@ class AtspiDriver:
             xvfb_display
             or os.environ.get("NIX_PILOT_A11Y_DISPLAY")
             or f":{100 + os.getpid() % 5000}"
-        )
+)
         self.processes: List[subprocess.Popen] = []
         self.xvfb_proc: Optional[subprocess.Popen] = None
         self.session_proc: Optional[subprocess.Popen] = None
@@ -162,7 +162,7 @@ class AtspiDriver:
         self.app_proc: Optional[subprocess.Popen] = None
         self.desktop: Optional[Atspi.Accessible] = None
         self.app: Optional[Atspi.Accessible] = None
-        self.test_home = tempfile.mkdtemp(prefix="nix-pilot-a11y-")
+        self.test_home = tempfile.mkdtemp(prefix="-")
 
     def _run_cmd(self, cmd: List[str], env: Optional[dict] = None) -> subprocess.Popen:
         """Run a command and track the process."""
@@ -410,7 +410,7 @@ def find_search_entry(driver: AtspiDriver) -> Optional[Atspi.Accessible]:
     """Find the store-local search entry."""
     check = driver.find_by_role_and_name(
         driver.app, "check box", "Hide packages with licence restrictions"
-    )
+)
     scope = None
     if check is not None:
         parent = check
@@ -455,7 +455,7 @@ def atspi_to_units(root: Atspi.Accessible) -> List[Unit]:
         acc: Atspi.Accessible,
         parent_window: Optional[Atspi.Accessible] = None,
         in_scroll: bool = False,
-    ):
+):
         nonlocal uid
         try:
             role_name = acc.get_role_name()
@@ -535,7 +535,7 @@ def atspi_to_units(root: Atspi.Accessible) -> List[Unit]:
             sensitive=sensitive,
             focused=focused,
             scrollable=here_scroll,
-        ))
+))
         uid += 1
 
         for child in _iter_children(acc):
@@ -605,7 +605,7 @@ def dump_atspi_state(driver: AtspiDriver) -> Snapshot:
         window_h=window_h,
         page=page,
         units=units,
-    )
+)
 
 
 def xdotool_click(x: int, y: int, display: Optional[str] = None) -> bool:
@@ -619,12 +619,12 @@ def xdotool_click(x: int, y: int, display: Optional[str] = None) -> bool:
             ["xdotool", "mousemove", "--sync", str(x), str(y)],
             env={**os.environ, "DISPLAY": display},
             check=True, timeout=5
-        )
+)
         subprocess.run(
             ["xdotool", "click", "1"],
             env={**os.environ, "DISPLAY": display},
             check=True, timeout=5
-        )
+)
         return True
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError):
         return False
@@ -638,7 +638,7 @@ def xdotool_type(text: str, display: Optional[str] = None) -> bool:
             ["xdotool", "type", "--delay", "10", text],
             env={**os.environ, "DISPLAY": display},
             check=True, timeout=10
-        )
+)
         return True
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError):
         return False
@@ -652,7 +652,7 @@ def xdotool_key(combo: str, display: Optional[str] = None) -> bool:
             ["xdotool", "key", combo],
             env={**os.environ, "DISPLAY": display},
             check=True, timeout=5
-        )
+)
         return True
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError):
         return False
@@ -669,7 +669,7 @@ def screenshot(path: str, display: Optional[str] = None) -> bool:
             ["import", "-window", "root", path],
             env={**os.environ, "DISPLAY": display},
             check=True, timeout=10
-        )
+)
         return True
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError):
         return False

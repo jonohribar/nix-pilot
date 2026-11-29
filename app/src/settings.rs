@@ -116,16 +116,16 @@ pub static SPECS: &[Spec] = &[
                 Ok(())
             }
         },
-    )
-    .with_tags(&["hostname", "rename", "computer name", "machine name"]),
+)
+.with_tags(&["hostname", "rename", "computer name", "machine name"]),
     bool_spec(
         "network",
         "networking.networkmanager.enable",
         "Network connections",
         "Manage Wi-Fi and wired connections.",
         "Lets the desktop manage Wi-Fi, wired and VPN connections for you. Turn it off only if you set networking up manually in the system configuration.",
-    )
-    .with_tags(&[
+)
+.with_tags(&[
         "wifi",
         "wireless",
         "ethernet",
@@ -138,16 +138,16 @@ pub static SPECS: &[Spec] = &[
         "Bluetooth",
         "Use Bluetooth devices.",
         "Lets this computer use Bluetooth headphones, mice and keyboards. Turning it off disables Bluetooth entirely.",
-    )
-    .with_tags(&["wireless", "headphones", "mice", "keyboards"]),
+)
+.with_tags(&["wireless", "headphones", "mice", "keyboards"]),
     bool_spec(
         "network",
         "hardware.bluetooth.powerOnBoot",
         "Bluetooth at startup",
         "Turn Bluetooth on when the computer starts.",
         "Whether Bluetooth turns on by itself at startup. It only matters when Bluetooth is enabled.",
-    )
-    .with_tags(&["boot", "start up", "wireless"]),
+)
+.with_tags(&["boot", "start up", "wireless"]),
     str_spec(
         "time",
         "time.timeZone",
@@ -161,8 +161,8 @@ pub static SPECS: &[Spec] = &[
                 Ok(())
             }
         },
-    )
-    .with_tags(&["clock", "timezone", "time"]),
+)
+.with_tags(&["clock", "timezone", "time"]),
     str_spec(
         "time",
         "i18n.defaultLocale",
@@ -171,7 +171,7 @@ pub static SPECS: &[Spec] = &[
         "Sets the language for messages and how dates and numbers are written. Example: en_US.UTF-8.",
         |v| {
             if v.chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '@' | '-'))
+.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '@' | '-'))
                 && !v.is_empty()
             {
                 Ok(())
@@ -179,48 +179,48 @@ pub static SPECS: &[Spec] = &[
                 Err("use a locale name like en_US.UTF-8".into())
             }
         },
-    )
-    .with_tags(&["locale", "language", "region", "numbers", "dates"]),
+)
+.with_tags(&["locale", "language", "region", "numbers", "dates"]),
     bool_spec(
         "system",
         "services.printing.enable",
         "Printing",
         "Start the printing service.",
         "Starts the printing service so this computer can use and share printers.",
-    )
-    .with_tags(&["printer", "print"]),
+)
+.with_tags(&["printer", "print"]),
     bool_spec(
         "system",
         "powerManagement.enable",
         "Power management",
         "Enable suspend and power-saving.",
         "Turns on suspend and power-saving so the machine uses less energy; mainly useful on laptops.",
-    )
-    .with_tags(&["battery", "suspend", "sleep", "power saving"]),
+)
+.with_tags(&["battery", "suspend", "sleep", "power saving"]),
     bool_spec(
         "system",
         "services.pipewire.enable",
         "Sound",
         "Play and record sound.",
         "Provides sound playback and recording through the desktop using PipeWire.",
-    )
-    .with_tags(&["audio", "speakers", "microphone", "volume"]),
+)
+.with_tags(&["audio", "speakers", "microphone", "volume"]),
     bool_spec(
         "privacy",
         "services.openssh.enable",
         "Remote access (SSH)",
         "Allow connecting to this computer remotely.",
         "Lets you connect to this computer from another machine using a secure shell. Before enabling it, set up remote access keys.",
-    )
-    .with_tags(&["ssh", "remote", "remote shell", "secure shell"]),
+)
+.with_tags(&["ssh", "remote", "remote shell", "secure shell"]),
     bool_spec(
         "software",
         "nixpkgs.config.allowUnfree",
         "Restricted-licence software",
         "Allow apps whose licence restricts use.",
         "Lets you install apps whose licence restricts copying or changes, including some common proprietary apps. Leave it off to install only free and open-source apps.",
-    )
-    .with_tags(&[
+)
+.with_tags(&[
         "unfree",
         "proprietary",
         "closed source",
@@ -235,8 +235,8 @@ pub static SPECS: &[Spec] = &[
         "Automatic cleanup",
         "Regularly remove files nothing needs.",
         "Periodically removes old versions and unused files so the system does not fill up over time.",
-    )
-    .with_tags(&["garbage", "disk space", "free space", "delete files"]),
+)
+.with_tags(&["garbage", "disk space", "free space", "delete files"]),
     choice_spec(
         "updates",
         "nix.gc.options",
@@ -247,24 +247,24 @@ pub static SPECS: &[Spec] = &[
             ("--delete-older-than 7d", "Keep about 7 days"),
             ("--delete-older-than 30d", "Keep about 30 days"),
         ],
-    )
-    .with_tags(&["retention", "older versions", "delete older", "disk space"]),
+)
+.with_tags(&["retention", "older versions", "delete older", "disk space"]),
     bool_spec(
         "updates",
         "nix.optimise.automatic",
         "Reclaim storage",
         "Join identical files together.",
         "Periodically links identical files together to save disk space.",
-    )
-    .with_tags(&["disk space", "deduplicate", "same files", "compact"]),
+)
+.with_tags(&["disk space", "deduplicate", "same files", "compact"]),
     bool_spec(
         "updates",
         "system.autoUpgrade.enable",
         "Automatic system updates",
         "Check for and switch to new versions.",
         "Checks for a new system version on the schedule and switches to it automatically.",
-    )
-    .with_tags(&["upgrade", "security", "patches", "new version"]),
+)
+.with_tags(&["upgrade", "security", "patches", "new version"]),
     schedule_spec(
         "updates",
         "system.autoUpgrade.dates",
@@ -273,9 +273,9 @@ pub static SPECS: &[Spec] = &[
         "Updates usually run once a day, at night. Pick a time when the \
          computer is normally switched on; a missed run happens the next time \
          it is available.",
-    )
-    .with_tags(&["when", "daily", "weekly", "monthly", "frequency", "time of day"])
-    .depends_on("system.autoUpgrade.enable"),
+)
+.with_tags(&["when", "daily", "weekly", "monthly", "frequency", "time of day"])
+.depends_on("system.autoUpgrade.enable"),
     choice_spec(
         "updates",
         "system.autoUpgrade.randomizedDelaySec",
@@ -286,9 +286,9 @@ pub static SPECS: &[Spec] = &[
             ("300", "Within about 5 minutes"),
             ("1800", "Within about 30 minutes"),
         ],
-    )
-    .with_tags(&["random", "spread out", "stagger"])
-    .depends_on("system.autoUpgrade.enable"),
+)
+.with_tags(&["random", "spread out", "stagger"])
+.depends_on("system.autoUpgrade.enable"),
     choice_spec(
         "updates",
         "system.autoUpgrade.operation",
@@ -299,9 +299,9 @@ pub static SPECS: &[Spec] = &[
             ("switch", "Apply right away"),
             ("boot", "Apply at the next restart"),
         ],
-    )
-    .with_tags(&["switch", "restart", "apply"])
-    .depends_on("system.autoUpgrade.enable"),
+)
+.with_tags(&["switch", "restart", "apply"])
+.depends_on("system.autoUpgrade.enable"),
     str_spec(
         "updates",
         "system.autoUpgrade.flake",
@@ -317,9 +317,9 @@ pub static SPECS: &[Spec] = &[
                 Err("use a location without spaces, or leave empty".into())
             }
         },
-    )
-    .with_tags(&["flake", "configuration", "description"])
-    .depends_on("system.autoUpgrade.enable"),
+)
+.with_tags(&["flake", "configuration", "description"])
+.depends_on("system.autoUpgrade.enable"),
 ];
 
 /// The settings categories shown as the two-column router: (label, summary,
@@ -679,7 +679,7 @@ mod tests {
         assert_eq!(
             out,
             "  networking.hostName = lib.mkOverride 90 \"myhost\";\n  services.openssh.enable = lib.mkOverride 90 true;\n"
-        );
+);
         assert!(!out.contains("timeZone"));
         assert!(!out.contains("defaultLocale"));
     }

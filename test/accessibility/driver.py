@@ -43,7 +43,7 @@ class AtspiDriver:
             xvfb_display
             or os.environ.get("NIX_PILOT_A11Y_DISPLAY")
             or (":%d" % (100 + os.getpid() % 5000))
-        )
+)
         self.processes: List[subprocess.Popen] = []
         self.xvfb_proc: Optional[subprocess.Popen] = None
         self.session_proc: Optional[subprocess.Popen] = None  # dbus-run-session (wrapper)
@@ -51,7 +51,7 @@ class AtspiDriver:
         self.app_proc: Optional[subprocess.Popen] = None
         self.desktop: Optional[Atspi.Accessible] = None
         self.app: Optional[Atspi.Accessible] = None
-        self.test_home = tempfile.mkdtemp(prefix="nix-pilot-a11y-")
+        self.test_home = tempfile.mkdtemp(prefix="-")
 
     def _run_cmd(self, cmd: List[str], env: Optional[dict] = None) -> subprocess.Popen:
         """Run a command and track the process."""
@@ -348,7 +348,7 @@ def find_search_entry(driver: AtspiDriver) -> Optional[Atspi.Accessible]:
     """
     check = driver.find_by_role_and_name(
         driver.app, "check box", "Hide packages with licence restrictions"
-    )
+)
     scope = None
     if check is not None:
         # Walk up to a container that holds an entry (the store page box).

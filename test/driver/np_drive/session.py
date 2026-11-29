@@ -52,7 +52,7 @@ class Session:
         dump_file: Optional[str] = None,
         skip_setup: bool = False,
         extra_env: Optional[Dict[str, str]] = None,
-    ):
+):
         self.app_binary = app_binary
         self.catalogue_path = catalogue_path
         self.skip_setup = skip_setup
@@ -100,7 +100,7 @@ class Session:
             start_new_session=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-        )
+)
         self.processes.append(proc)
         return proc
 
@@ -315,7 +315,7 @@ def isolated_session(
         xvfb_display=xvfb_display,
         dump_file=dump_file,
         extra_env=extra_env,
-    )
+)
     try:
         session.start()
         # Wait briefly for session to stabilize
@@ -328,14 +328,14 @@ def isolated_session(
 def find_catalogue_index(repo_root: Optional[str] = None) -> Optional[str]:
     """Find the catalogue index file (fixture or generated)."""
     if repo_root is None:
-        # This module lives at <repo>/app/scripts/drive/np_drive/.
+        # This module lives at <repo>/test/driver/np_drive/.
         repo_root = os.environ.get(
             "NIX_PILOT_REPO_ROOT",
-            os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "..")),
-        )
+            os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")),
+)
 
     # Try committed fixture first
-    fixture = os.path.join(repo_root, "app", "testdata", "catalogue-index.json")
+    fixture = os.path.join(repo_root, "test", "data", "catalogue-index.json")
     if os.path.exists(fixture):
         return fixture
 
@@ -370,7 +370,7 @@ if __name__ == "__main__":
         config_dir=args.config_dir,
         dump_file=dump_file,
         timeout=args.timeout,
-    ) as session:
+) as session:
         print("Session started, waiting for snapshot...")
         if session.wait_for_snapshot(args.timeout):
             print(f"Snapshot written to {dump_file}")

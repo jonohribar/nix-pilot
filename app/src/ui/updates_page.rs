@@ -592,7 +592,7 @@ impl UpdatesPage {
         apply_btn.set_sensitive(false);
         apply_btn.set_tooltip_text(Some(
             "Activation requires NIX_PILOT_ALLOW_SWITCH=1 and the nix-pilot-apply helper installed (nixos-module).",
-        ));
+));
         let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         buttons.set_halign(gtk4::Align::End);
         buttons.append(&build_btn);
@@ -634,7 +634,7 @@ impl UpdatesPage {
         rec_heading.set_xalign(0.0);
         let rec_body = gtk4::Label::new(Some(
             "Every change keeps a copy of the way things were. If the computer will not start, the start menu offers earlier systems in plain words — pick \u{201c}Start with yesterday's system\u{201d}. If no earlier system appears, ask for help.",
-        ));
+));
         rec_body.set_xalign(0.0);
         rec_body.set_wrap(true);
         rec_body.add_css_class("dim-label");
@@ -870,7 +870,7 @@ impl UpdatesPage {
         gens_rollback.set_tooltip_text(Some(
             "Use the \"Go back to the previous system\" button above to restore the previous generation. \
              This button is a duplicate kept for context; it cannot be activated separately.",
-        ));
+));
         if !activate {
             // Even if this were enabled, the reason would be the activation gate.
             // We leave it disabled with the duplicate explanation regardless.
@@ -880,7 +880,7 @@ impl UpdatesPage {
             // It exists only for context in the System versions card.
             gens_result.set_text(
                 "Use the primary \"Go back to the previous system\" button in the action bar to restore the previous generation.",
-            );
+);
         });
 
         let ui = self.transaction_ui();

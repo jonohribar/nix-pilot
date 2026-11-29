@@ -8,7 +8,11 @@
 # Managing the X server directly makes the smoke deterministic wherever it
 # runs (the AT-SPI integration driver already does the same).
 set -euo pipefail
-cd "$(dirname "$0")/.."
+REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# The app under test: an argument if given, else the development build.
+APP_BIN="${1:-$REPO_DIR/_build/cargo/debug/nix-pilot-app}"
+export APP_BIN
+cd "$REPO_DIR"
 # Isolate data and GTK preferences so the test cannot write to or inherit
 # settings from the real home (for example, a host dark-theme preference).
 TEST_HOME="$(mktemp -d)"
@@ -18,7 +22,7 @@ export XDG_DATA_HOME="$TEST_HOME/data"
 export XDG_CONFIG_HOME="$TEST_HOME/config"
 export GDK_BACKEND=x11
 export NIX_PILOT_SKIP_SETUP=1
-export DISPLAY=":${NIX_PILOT_SMOKE_DISPLAY:-$(( 100 + RANDOM % 2000 ))}"
+export DISPLAY=":${NIX_PILOT_SMOKE_DISPLAY:-$(( 100 + RANDOM % 2000))}"
 mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME"
 
 # Start our own X server on the chosen display. It must live OUTSIDE the
@@ -64,7 +68,7 @@ cleanup() {
 	[ -n "$app_pid" ] && kill -9 "$app_pid" 2>/dev/null || true
 }
 trap cleanup EXIT
-./target/debug/nix-pilot-app >"$app_log" 2>&1 &
+"$APP_BIN" >"$app_log" 2>&1 &
 app_pid=$!
 
 for _ in {1..50}; do

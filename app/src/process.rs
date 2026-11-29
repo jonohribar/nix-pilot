@@ -194,10 +194,10 @@ mod tests {
         let output = run(
             Command::new("sh").arg("-c").arg(
                 "head -c 131072 /dev/zero | tr '\\000' x; head -c 131072 /dev/zero | tr '\\000' y >&2",
-            ),
+),
             Duration::from_secs(2),
-        )
-        .unwrap();
+)
+.unwrap();
         assert!(output.status.success());
         assert_eq!(output.stdout.len(), 131072);
         assert_eq!(output.stderr.len(), 131072);

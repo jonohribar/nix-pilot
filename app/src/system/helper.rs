@@ -76,7 +76,7 @@ pub(super) fn blocker() -> Option<&'static str> {
 /// Ordered candidate locations for the helper, PATH first then the two
 /// well-known locations. The /etc/nix-pilot self-copy survives generation
 /// switches that drop the module, so the app can still revert after an apply
-/// that removed it (nix-pilot-r3j).
+/// that removed it.
 fn helper_candidates() -> Vec<PathBuf> {
     // A test may point the app at a stub helper; nothing else is consulted
     // then, so the stub is provably the one that ran.
@@ -152,7 +152,7 @@ mod tests {
     #[test]
     fn helper_candidates_include_the_persistent_self_copy() {
         // The /etc/nix-pilot copy must be a fallback, so the app can still
-        // revert after a switch that dropped the module (nix-pilot-r3j).
+        // revert after a switch that dropped the module.
         let candidates = helper_candidates();
         assert!(candidates
             .iter()

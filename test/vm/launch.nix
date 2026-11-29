@@ -2,15 +2,15 @@
 # the app is started on its own X server inside it, and the UI driver asserts
 # that the store shell is reached. No workflow is exercised yet.
 #
-# Run:  nix-build app/vm-test.nix            (or: just app::vm-smoke)
+# Run:  nix-build test/vm/launch.nix            (or: just test vm-launch)
 # Deliberately not a flake yet: this project pins nixpkgs through the registry
-# everywhere else (shell.nix, test-atspi.nix), and a root flake with a lock file
+# everywhere else (shell.nix, test/shell.nix), and a root flake with a lock file
 # is a separate change.
 { pkgs ? (builtins.getFlake "nixpkgs").legacyPackages.x86_64-linux }:
 
 let
-  app = pkgs.callPackage ./package.nix { };
-  drive = "${./scripts/drive}";
+  app = pkgs.callPackage../app/package.nix { };
+  drive = "${../driver}";
   python = pkgs.python3.withPackages (ps: [ ps.pygobject3 ps.dogtail ]);
   giLibs = with pkgs; [
     dbus
@@ -74,11 +74,11 @@ pkgs.testers.nixosTest {
       "cd /tmp && "
       "python3 ${drive}/np-drive "
       "--app ${app}/bin/nix-pilot-app "
-      "--catalogue ${./testdata/catalogue-index.json} "
+      "--catalogue ${../data/catalogue-index.json} "
       "--config-dir /home/alice/cfg "
       "--skip-setup "
       "${scenario} 2>&1'"
-    )
+)
     print(out)
     assert "Scenario completed successfully" in out, out
   '';

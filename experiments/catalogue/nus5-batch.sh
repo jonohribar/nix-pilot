@@ -8,7 +8,7 @@
 # skipped on resume; recovered (rich/basic) rows promote to class app via
 # classify-evidence.js, which must be re-run after the batch.
 #
-# Usage: ./nus5-batch.sh [DEADLINE_HH:MM]
+# Usage:./nus5-batch.sh [DEADLINE_HH:MM]
 set -u
 cd "$(dirname "$0")"
 DEADLINE="${1:-07:30}"
@@ -16,7 +16,7 @@ POOL="results/cli-recovery-pool.txt"
 RUNLOG=/tmp/nus5-batch.log
 
 echo "nus.5 batch started $(date) — deadline ${DEADLINE}" | tee "$RUNLOG"
-while :; do
+while:; do
   now=$(date +%H:%M)
   if [[ "$now" > "$DEADLINE" ]]; then
     echo "deadline reached at $now — stopping (resumable)" | tee -a "$RUNLOG"

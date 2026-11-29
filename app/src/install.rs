@@ -222,7 +222,7 @@ mod tests {
 
     #[test]
     fn unfree_refusal_is_blocked_not_installable() {
-        let out = "error: Refusing to evaluate package 'anydesk-8.1.0' in .../package.nix:173 because it has an unfree license ('unfree')\n";
+        let out = "error: Refusing to evaluate package 'anydesk-8.1.0' in.../package.nix:173 because it has an unfree license ('unfree')\n";
         let r = classify(false, out);
         assert_eq!(r.outcome, Outcome::UnfreeEvalBlocked);
     }

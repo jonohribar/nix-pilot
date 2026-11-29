@@ -47,7 +47,7 @@ These follow the existing `NIX_PILOT_UI_DUMP` / `NIX_PILOT_WINDOW_SIZE` preceden
 ## Isolation and repeatability
 
 - One VM per test derivation; scenarios that need a clean slate are separate tests rather than resets inside one VM.
-- Between steps inside a test, reset with `git -C /home/jonoh/nixos-config checkout -- .` for app-written files and `nixos-rebuild switch --rollback` for the system.
+- Between steps inside a test, reset with `git -C /home/jonoh/nixos-config checkout --.` for app-written files and `nixos-rebuild switch --rollback` for the system.
 - Pre-seed the store in the test's build step so no step needs the network.
 - Every wait is bounded; every command asserts an exit status rather than scraping output where possible.
 
@@ -77,14 +77,14 @@ These follow the existing `NIX_PILOT_UI_DUMP` / `NIX_PILOT_WINDOW_SIZE` preceden
 
 ## Relationship to the existing VM script
 
-`app/scripts/vm-apply-test.sh` already boots a VM and checks the polkit policy path.
+`test/legacy/vm-apply-test.sh` already boots a VM and checks the polkit policy path.
 It should be converted rather than duplicated: `nixosTest` provides the boot, the console access and the teardown that the shell script hand-rolls, and assertions move into the test instead of shell greps.
 
 ## Status
 
-Phase 1 is in place as `app/vm-test.nix` (`just app::vm-smoke`): a NixOS boots, the app is built as a derivation (`app/package.nix`), starts on its own X server with AT-SPI inside the VM, and the driver asserts the store shell.
+Phase 1 is in place as `test/vm/launch.nix` (`just test vm-launch`): a NixOS boots, the app is built as a derivation (`app/package.nix`), starts on its own X server with AT-SPI inside the VM, and the driver asserts the store shell.
 Phase 2 is in place as `app/src/test_hooks.rs`: `NIX_PILOT_TEST_HELPER`, `NIX_PILOT_TEST_SYSTEM_LINK` and `NIX_PILOT_TEST_BUILD`, inert unless set.
-Phase 3 is in place as `app/vm-apply-test.nix` (`just app::vm-contract`) for the install-level half: the module installs its polkit action, the helper advertises `nix-pilot-helper-api: 2`, and a fixture flake with the module imported evaluates and builds by name, offline.
+Phase 3 is in place as `test/vm/helper.nix` (`just test vm-helper`) for the install-level half: the module installs its polkit action, the helper advertises `nix-pilot-helper-api: 2`, and a fixture flake with the module imported evaluates and builds by name, offline.
 
 Running the real `switch` inside the test VM is blocked, and the reason is now known: activation of a foreign system in a test VM tries to **stop the test harness's own mounts**, failing with `Failed to stop nix-store.mount` and `Failed unmounting /nix/store`, and it takes the driver's shell down with it.
 

@@ -1,100 +1,27 @@
-# List all recipes with their descriptions
-help:
-    @just --list
+# The desktop app. Run `just app` to list these.
 
-# interactive dev shell (cargo + GTK4 + libadwaita + wireframe tools)
+# Open a development shell with the Rust toolchain, GTK4 and libadwaita.
 shell:
-    nix-shell ./shell.nix
+    nix-shell ./dev-shell.nix
 
-# compile the GTK4 + libadwaita Rust client
+# Compile the app.
 build:
-    @if command -v cargo >/dev/null 2>&1; then cargo build; else nix-shell ./shell.nix --run 'cargo build'; fi
+    @just --justfile ../justfile _cargo build
 
-# run the store client against the local catalogue index
+# Compile, then start the app against the local catalogue index.
 run: build
-    @if command -v cargo >/dev/null 2>&1; then cargo run --bin nix-pilot-app; else nix-shell ./shell.nix --run 'cargo run --bin nix-pilot-app'; fi
+    @just --justfile ../justfile _cargo run --bin nix-pilot-app
 
-# run the clickable wireframe prototype (page-*.blp shell)
-proto: build
-    @if command -v cargo >/dev/null 2>&1; then cargo run --bin proto; else nix-shell ./shell.nix --run 'cargo run --bin proto'; fi
-
-# generate and validate internal Rust API documentation in target/doc
-docs:
-    @if command -v cargo >/dev/null 2>&1; then RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items; else nix-shell ./shell.nix --run 'RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items'; fi
-
-# render wireframe states to PNGs (all, or named: detail search …)
-wireframes *states: build
-    @if command -v blueprint-compiler >/dev/null 2>&1; then ./wireframes/render.sh {{states}}; else nix-shell ./shell.nix --run './wireframes/render.sh {{states}}'; fi
-
-# Boot a real NixOS VM, start the app inside it, assert it reaches the store
-# shell (docs/design/vm-testing.md phase 1; slower than every other recipe).
-vm-smoke:
-    nix-build ./vm-test.nix --no-out-link
-
-# The privileged contract as a nixosTest: the module installs its policy, the
-# helper advertises its interface version, and a fixture flake builds by name
-# offline (docs/design/vm-testing.md phase 3; see the doc for the blocker).
-vm-contract:
-    nix-build ./vm-apply-test.nix --no-out-link
-
-# headless smoke test (xvfb, ~5 s)
-smoke: build
-    @if command -v xvfb-run >/dev/null 2>&1 && command -v xwininfo >/dev/null 2>&1; then ./scripts/smoke.sh; else nix-shell ./shell.nix --run './scripts/smoke.sh'; fi
-
-# Full verification gate: fmt + clippy + unit tests, then the headless AT-SPI
-# GUI integration tests, then a boot smoke. Run before handing over a build
-# or committing UI/workflow changes.
-verify: build
-    @if command -v cargo >/dev/null 2>&1; then \
-        cargo fmt --check && cargo clippy -- -D warnings && cargo test; \
-      else \
-        nix-shell ./shell.nix --run 'cargo fmt --check && cargo clippy -- -D warnings && cargo test'; \
-      fi
-    # The activation module is not compiled by cargo; parse it so a Nix string
-    # edit cannot slip through with broken syntax.
-    @if command -v nix-instantiate >/dev/null 2>&1; then nix-instantiate --parse nixos-module/nix-pilot.nix >/dev/null || exit 1; else echo "warning: nix-instantiate not on PATH; skipping module parse"; fi
-    @nix-shell test-atspi.nix --run './scripts/a11y/run-test.sh scripts/a11y/test_nav_settings.py target/debug/nix-pilot-app'
-    @nix-shell test-atspi.nix --run './scripts/a11y/run-test.sh scripts/a11y/test_search.py target/debug/nix-pilot-app'
-    @./scripts/smoke.sh
-
-# Activation harness: prove switch+rollback in an isolated QEMU VM
-# (uses the NixOS test driver; never touches the host config or system; qemu
-# stays out of the main dev shell)
-# Installed-module harness: proves polkit pkexec authorizes the helper
-# and the area gets published (isolated QEMU VM; does not switch the host)
-vm-apply:
-    @if command -v qemu-system-x86_64 >/dev/null 2>&1; then ./scripts/vm-apply-test.sh; else nix-shell -p qemu openssh --run './scripts/vm-apply-test.sh'; fi
-
-vm-probe:
-    @if command -v qemu-system-x86_64 >/dev/null 2>&1; then ./scripts/vm-activation-test.sh; else nix-shell -p qemu openssh --run './scripts/vm-activation-test.sh'; fi
-
-# Packaging check: the nix-pilot NixOS module must evaluate when enabled
-module-check:
-    @if command -v nix-instantiate >/dev/null 2>&1; then ./scripts/module-check.sh; else nix-shell ./shell.nix --run './scripts/module-check.sh'; fi
-
-# AT-SPI integration tests (headless, accessibility-tree driven)
-# Each test runs inside one dbus-run-session (see run-test.sh) so the a11y
-# client, launcher, and app share a single session bus.
-atspi-test: build
-    @nix-shell ./test-atspi.nix --run 'bash ./scripts/a11y/run-test.sh ./scripts/a11y/test_nav_settings.py ./target/debug/nix-pilot-app && bash ./scripts/a11y/run-test.sh ./scripts/a11y/test_search.py ./target/debug/nix-pilot-app'
-
-# fmt + clippy + tests gate (run before committing)
+# Format, lint and unit-test the code. The fast loop while changing code.
 check:
-    @if command -v cargo >/dev/null 2>&1; then cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test; else nix-shell ./shell.nix --run 'cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test'; fi
+    @just --justfile ../justfile _cargo fmt --check
+    @just --justfile ../justfile _cargo clippy --all-targets -- -D warnings
+    @just --justfile ../justfile _cargo test
 
-# np-drive: UI snapshot REPL and scenario runner
-# Uses the test-atspi.nix shell for Python deps (pygobject, pyatspi, xdotool, ImageMagick)
-drive *args:
-    @nix-shell ./test-atspi.nix --run 'python3 scripts/drive/np-drive {{args}}'
+# Generate the internal Rust API documentation.
+docs:
+    @RUSTDOCFLAGS="-D warnings" just --justfile ../justfile _cargo doc --no-deps --document-private-items
 
-# Run np-drive unit tests (no live session needed)
-drive-test:
-    @nix-shell ./test-atspi.nix --run 'python3 scripts/drive/np-drive --self-test'
-
-# Run np-drive with live app session (requires built app)
-drive-live: build
-    @nix-shell ./test-atspi.nix --run 'python3 scripts/drive/np-drive --app ./target/debug/nix-pilot-app'
-
-# Run np-drive scenario with live app session
-drive-scenario *args: build
-    @nix-shell ./test-atspi.nix --run 'python3 scripts/drive/np-drive --app ./target/debug/nix-pilot-app {{args}}'
+# Build the installable Nix package, the way the system module installs it.
+package:
+    nix-build -E 'with import <nixpkgs> {}; callPackage ./package.nix {}' --no-out-link

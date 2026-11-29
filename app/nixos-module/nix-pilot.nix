@@ -6,7 +6,7 @@
 # into the user's config tree and the user imports them; this module only
 # provides the sanctioned apply helper (switches the user's own config) and
 # the polkit action.
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs,... }:
 let
   cfg = config.services.nix-pilot;
 
@@ -15,7 +15,7 @@ let
     name = "nix-pilot-apply";
     # coreutils and gnugrep are needed by nixos-rebuild itself when the helper
     # runs with a systemd unit's minimal PATH (not just an interactive shell):
-    # without them a switch fails with "[Errno 2] ... : 'test'".
+    # without them a switch fails with "[Errno 2]...: 'test'".
     runtimeInputs = [ pkgs.nixos-rebuild pkgs.nix pkgs.coreutils pkgs.gnugrep pkgs.gnused pkgs.findutils ];
     text = ''
       # Interface version: 2 knows how to be told which configuration to
@@ -23,7 +23,7 @@ let
       # real failure.
       # nix-pilot-helper-api: 2
       set -euo pipefail
-      # Self-preserve (nix-pilot-r3j): keep a working copy of this helper in
+      # Self-preserve: keep a working copy of this helper in
       # /etc/nix-pilot so it survives switches that drop the module, letting
       # the app still roll back. Never fails the switch if it cannot copy.
       self_preserve() {
@@ -53,19 +53,19 @@ let
           else
             nixos-rebuild switch -I "nixos-config=$2/configuration.nix"
           fi
-          ;;
+;;
         rollback)
           nixos-rebuild --rollback
-          ;;
+;;
         # Storage upkeep: fixed, argument-free actions only. Estimates
         # and actual cleanup never take parameters from the caller; the app
         # asks for a fixed action and the helper decides the exact command.
         gc)
           nix-collect-garbage --delete-old
-          ;;
+;;
         optimise)
           nix store optimise
-          ;;
+;;
         gc-estimate)
           # Count of paths that --delete-old would remove (old generations only).
           nix-collect-garbage --delete-old --dry-run
@@ -78,12 +78,12 @@ let
           else
             echo "~0 bytes would be freed (approximate, all dead paths)"
           fi
-          ;;
+;;
         *)
           echo "nix-pilot-apply: unknown subcommand '$1' \
 (switch|rollback|gc|optimise|gc-estimate)" >&2
           exit 2
-          ;;
+;;
       esac
     '';
   };

@@ -16,7 +16,7 @@ Commands:
 - type-into <id> <text>   — click unit then type
 - key <combo>             — key chords (e.g., ctrl+f, Escape)
 - open <surface>          — click sidebar nav button matching label (Packages/Settings/Updates/Your system)
-- shot <name>             — screenshot to shots/
+- shot <name>             — screenshot to _shots/
 - wait <secs>             — sleep
 - wait-for <name>         — poll until unit with name appears
 - assert unit:<name> | hidden:<name> | text:<substring> | page:<id> | units == N | none-unnamed
@@ -36,9 +36,9 @@ from typing import Optional, List, Dict, Any, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from .snapshot import Unit, Snapshot, parse_snapshot, load_snapshot, summarize, diff_snapshots, format_summary, format_diff
-from .driver import AtspiDriver, atspi_session, dump_atspi_state, click_unit, xdotool_type, xdotool_key, screenshot
-from .session import Session, isolated_session, find_catalogue_index
+from.snapshot import Unit, Snapshot, parse_snapshot, load_snapshot, summarize, diff_snapshots, format_summary, format_diff
+from.driver import AtspiDriver, atspi_session, dump_atspi_state, click_unit, xdotool_type, xdotool_key, screenshot
+from.session import Session, isolated_session, find_catalogue_index
 
 
 @dataclass
@@ -48,7 +48,7 @@ class ReplState:
     session: Optional[Session] = None
     current_snapshot: Optional[Snapshot] = None
     previous_snapshot: Optional[Snapshot] = None
-    shots_dir: Path = Path("shots")
+    shots_dir: Path = Path("_shots")
     app_binary: str = ""
     catalogue_path: Optional[str] = None
     config_dir: Optional[str] = None
@@ -404,7 +404,7 @@ np-drive commands:
                 print("  AT-SPI click failed, trying xdotool fallback...")
                 success = click_unit(
                     self.state.driver, unit, use_fallback=True, display=display
-                )
+)
         else:
             success = click_unit(None, unit, use_fallback=True, display=display)
 
@@ -608,7 +608,7 @@ np-drive commands:
             print(
                 f"ASSERT FAIL: {len(unreachable)} unreachable units: "
                 + ", ".join(f"{u.id}:{u.name or u.role}" for u in unreachable[:6])
-            )
+)
             return False
 
         elif assertion == "none-unnamed":
@@ -765,7 +765,7 @@ def create_repl(
         catalogue_path=catalogue_path,
         config_dir=config_dir,
         dump_file=dump_file,
-    )
+)
 
     if use_session and app_binary:
         # Start isolated session
@@ -775,7 +775,7 @@ def create_repl(
             config_dir=config_dir,
             dump_file=dump_file,
             skip_setup=skip_setup,
-        )
+)
         session.start()
         time.sleep(2)  # Let session stabilize
         state.session = session
@@ -813,7 +813,7 @@ if __name__ == "__main__":
         config_dir=args.config_dir,
         dump_file=args.dump_file,
         use_session=bool(args.app),
-    )
+)
 
     if args.scenario:
         sys.exit(repl.run_scenario(args.scenario))

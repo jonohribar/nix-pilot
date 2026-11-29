@@ -9,13 +9,11 @@
 # of that same session.
 #
 # Usage (from app/):
-#   nix-shell test-atspi.nix --run './scripts/a11y/run-test.sh scripts/a11y/test_nav_settings.py target/debug/nix-pilot-app'
+#   nix-shell test/shell.nix --run './scripts/a11y/run-test.sh scripts/a11y/test_nav_settings.py target/debug/nix-pilot-app'
 set -euo pipefail
-APP_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-REPO_DIR="$(cd "$APP_DIR/.." && pwd)"
-cd "$APP_DIR"
+REPO_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 TEST="$1"
-APP_BIN="$2"
+APP_BIN="${2:-$REPO_DIR/_build/cargo/debug/nix-pilot-app}"
 # Let the Python driver own the one Xvfb process; choosing a display here
 # avoids the runner starting a second, unused server.
 export NIX_PILOT_A11Y_DISPLAY=":${3:-$(shuf -i 100-5000 -n 1)}"
@@ -31,7 +29,7 @@ if [ -z "${NIX_PILOT_CATALOGUE:-}" ]; then
   else
     # CI and fresh checkouts have no generated index; fall back to the small
     # committed fixture so store/search tests remain functional.
-    cand="$APP_DIR/testdata/catalogue-index.json"
+    cand="$REPO_DIR/test/data/catalogue-index.json"
     if [ -f "$cand" ]; then
       export NIX_PILOT_CATALOGUE="$cand"
     else

@@ -460,32 +460,32 @@ impl SettingsPage {
                         add_btn.set_sensitive(true);
                         accounts_status.set_text(
                             "Could not check this account name. Try again before adding it.",
-                        );
+);
                         return;
                     };
                     add_btn.set_sensitive(true);
                     if add_name.text().trim() != checked_name {
                         accounts_status
-                            .set_text("The account name changed; check it again.");
+.set_text("The account name changed; check it again.");
                         return;
                     }
                     match presence {
                         AccountPresence::Exists => accounts_status.set_text(&format!(
                             "\u{201c}{checked_name}\u{201d} already exists on this system — the app cannot own it."
-                        )),
+)),
                         AccountPresence::NotFound => {
                             finish_add(
                                 checked_name,
                                 add_full.text().to_string(),
                                 add_admin.is_active(),
-                            )
+)
                         }
                         AccountPresence::QueryFailed => accounts_status.set_text(
                             "Could not check this account name. Try again before adding it.",
-                        ),
+),
                     }
                 },
-            );
+);
         });
     }
 

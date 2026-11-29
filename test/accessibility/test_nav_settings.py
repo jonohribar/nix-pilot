@@ -3,7 +3,7 @@
 Test: a Settings category nav row opens the Settings surface.
 
 Settings is a two-column router: the sidebar shows a "Settings" section
-header and, under it, one nav button per category (System, Software, ...).
+header and, under it, one nav button per category (System, Software,...).
 There is no single "Settings" button to click; the entry point is any
 category row. This test clicks the first category (System) and asserts the
 Settings section and its category rows are present in the tree.
@@ -32,14 +32,14 @@ def test_nav_settings(app_binary: str) -> bool:
         print(
             f"Found System button: role={settings_btn.get_role_name()}, "
             f"name='{settings_btn.get_name()}'"
-        )
+)
 
         if not driver.click(settings_btn):
             print("FAIL: Could not click System button")
             return False
 
         # After the click the Settings surface is active: its section header
-        # and category nav rows (System, Network & internet, ...) are present.
+        # and category nav rows (System, Network & internet,...) are present.
         # The sidebar's own buttons would be there anyway, so this asserts the
         # two-column Settings grouping renders with its categories reachable.
         time.sleep(1.5)

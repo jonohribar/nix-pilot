@@ -1,0 +1,9 @@
+# Development tools. Run `just tools` to list these.
+
+# Start the clickable prototype, which shows the layout without the real app.
+prototype:
+    @just --justfile ../justfile _cargo run --features devtools --bin proto
+
+# Render the wireframe pictures from their .blp sources into _shots/wireframes.
+wireframes *states:
+    @./wireframes/render.sh {{states}}

@@ -8,7 +8,7 @@
 #   - the module installs nix-pilot-apply at the polkit exec path, plus the
 #     org.nix-pilot.apply policy/rule;
 #   - pkexec authorizes a wheel user for it (rule -> Result.YES, so no auth
-#     agent is needed headless) AND the .policy exec-path annotation is right
+#     agent is needed headless) AND the.policy exec-path annotation is right
 #     (the most common real pkexec failure);
 #   - the helper reads the generated-area tar from stdin and publishes it into
 #     /etc/nix-pilot/generated before the switch is attempted.
@@ -32,7 +32,7 @@ let
 in
 pkgs.testers.runNixOSTest {
   name = "nix-pilot-installed-module";
-  nodes.machine = { lib, pkgs, ... }: {
+  nodes.machine = { lib, pkgs,... }: {
     imports = [ nixpilotModule ];
     services.nix-pilot.enable = true;
     system.stateVersion = "26.05";
@@ -56,12 +56,12 @@ pkgs.testers.runNixOSTest {
     machine.succeed("mkdir -p /root/area")
     machine.succeed(
         "cat > /root/area/configuration.nix <<'NIX'\\n"
-        "{ config, pkgs, lib, ... }:\\n"
-        "{ imports = [ <nixpkgs/nixos/modules/virtualisation/qemu-vm.nix> ./generated-desired.nix ];\\n"
+        "{ config, pkgs, lib,... }:\\n"
+        "{ imports = [ <nixpkgs/nixos/modules/virtualisation/qemu-vm.nix>./generated-desired.nix ];\\n"
         "  system.stateVersion = \\"26.05\\";\\n"
         "  environment.systemPackages = [ pkgs.hello ]; }\\n"
         "NIX")
-    machine.succeed("echo '{ ... }: { }' > /root/area/generated-desired.nix")
+    machine.succeed("echo '{... }: { }' > /root/area/generated-desired.nix")
     machine.succeed(
         "tar -czf /tmp/area.tar.gz -C /root/area configuration.nix generated-desired.nix")
 

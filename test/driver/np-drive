@@ -47,7 +47,7 @@ Examples:
     if args.self_test:
         # Run unit tests via our test runner
         import subprocess
-        test_runner = os.path.join(SCRIPT_DIR, "tests", "run_tests.py")
+        test_runner = os.path.join(SCRIPT_DIR, "unit", "run_tests.py")
         result = subprocess.run([sys.executable, test_runner])
         return result.returncode
 

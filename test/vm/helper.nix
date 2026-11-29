@@ -3,7 +3,7 @@
 # itself is wrong — the class of bug that previously only appeared by hand
 # after a failed apply.
 #
-# Run:  nix-build app/vm-apply-test.nix      (or: just app::vm-apply)
+# Run:  nix-build test/vm/helper.nix      (or: just app::vm-apply)
 { nixpkgs ? builtins.getFlake "nixpkgs", pkgs ? nixpkgs.legacyPackages.x86_64-linux }:
 
 let
@@ -28,7 +28,7 @@ let
   fixture = nixpkgs.lib.nixosSystem {
     modules = [
       fixtureBase
-      { imports = [ ./nixos-module/nix-pilot.nix ]; }
+      { imports = [../app/nixos-module/nix-pilot.nix ]; }
     ];
   };
 
@@ -52,7 +52,7 @@ let
               boot.loader.grub.enable = false;
               boot.kernelParams = [ "console=ttyS0" "console=hvc0" ];
             }
-            ./nix-pilot/module.nix
+./nix-pilot/module.nix
           ];
         };
       };
@@ -63,7 +63,7 @@ pkgs.testers.nixosTest {
   name = "nix-pilot-apply";
 
   nodes.machine = {
-    imports = [ ./nixos-module/nix-pilot.nix ];
+    imports = [../app/nixos-module/nix-pilot.nix ];
     services.nix-pilot.enable = true;
     nix.settings.experimental-features = [ "nix-command" "flakes" ];
     # A desktop system has polkit, and the module's policy file is only linked
@@ -85,7 +85,7 @@ pkgs.testers.nixosTest {
     # config tree: a flake plus the module it imports.
     machine.succeed("install -d -o alice -g users /home/alice/nixos-config/nix-pilot")
     machine.succeed("cp ${fixtureFlake}/flake.nix /home/alice/nixos-config/flake.nix")
-    machine.succeed("cp ${./nixos-module/nix-pilot.nix} /home/alice/nixos-config/nix-pilot/module.nix")
+    machine.succeed("cp ${../app/nixos-module/nix-pilot.nix} /home/alice/nixos-config/nix-pilot/module.nix")
     machine.succeed("chown -R alice:users /home/alice/nixos-config")
 
     # The polkit action the app needs must be installed by the module.
