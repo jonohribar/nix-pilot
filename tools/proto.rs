@@ -41,6 +41,16 @@ fn wire_store_search(entry: &gtk4::SearchEntry, stack: &gtk4::Stack, prev: &Rc<R
     });
 }
 
+/// The repository root, found from the running binary: the build puts it in
+/// `<root>/_build/cargo/debug/`.
+fn repo_root() -> std::path::PathBuf {
+    let exe = std::env::current_exe().unwrap_or_default();
+    exe.ancestors()
+        .nth(4)
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+}
+
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     info!("nix-pilot prototype starting");
@@ -54,8 +64,13 @@ fn main() {
         std::process::exit(1);
     }
 
-    let build_dir = std::env::var("WIREFRAME_BUILD").unwrap_or_else(|_| "wireframes/build".into());
-    let css_path = std::env::var("WIREFRAME_CSS").unwrap_or_else(|_| "wireframes/style.css".into());
+    // Assets sit next to this tool's sources, not next to the working
+    // directory: `just tools prototype` runs from app/.
+    let wireframes = repo_root().join("tools/wireframes");
+    let build_dir = std::env::var("WIREFRAME_BUILD")
+        .unwrap_or_else(|_| wireframes.join("build").display().to_string());
+    let css_path = std::env::var("WIREFRAME_CSS")
+        .unwrap_or_else(|_| wireframes.join("style.css").display().to_string());
     if let Ok(css) = std::fs::read_to_string(&css_path) {
         let provider = gtk4::CssProvider::new();
         provider.load_from_data(&css);

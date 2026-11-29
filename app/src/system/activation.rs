@@ -100,6 +100,12 @@ fn activate_switch(doc: &DesiredDoc, timeout: Duration) -> ActivateResult {
     let helper_is_current = helper::supports_flake_attribute();
     let named = attribute.as_deref().filter(|_| helper_is_current);
     let mut result = run_via_helper(ActivateAction::Switch, Some(&root.path), named, timeout);
+    // `activated` means the running-system link points at the new generation.
+    // A failed switch whose link is unchanged does not prove nothing ran:
+    // switch-to-configuration stops units before it switches the link, so an
+    // interruption in between leaves a partly-changed system. The UI keeps the
+    // change ready and words this as "did not report activation" rather than
+    // "nothing was activated", and a rollback stays one click away.
     result.activated = result.ok || running_system() != before;
     if !result.ok && attribute.is_some() && !helper_is_current {
         result.note = format!(

@@ -83,22 +83,28 @@ impl YourSystemPage {
     /// Rebuild the list from the current desired document.
     pub fn refresh(&self, desired: &Rc<RefCell<DesiredDoc>>, on_change: &Rc<dyn Fn()>) {
         // Which configuration the app drives, so the choice is visible rather
-        // than implicit in the machine's hostname.
-        let driving =
-            crate::config_source::resolve_config_root().and_then(|root| match root.kind {
-                crate::config_source::ConfigKind::Flake => {
-                    crate::config_source::flake_attribute(&root.path)
+        // than implicit in the machine's hostname. Naming it evaluates the
+        // flake, which can take seconds on a cold store, so it is asked for
+        // off the GTK thread and filled in when it arrives.
+        let label = self.driving.clone();
+        crate::ui::async_task::run_on_main(
+            std::time::Duration::from_millis(100),
+            || {
+                crate::config_source::resolve_config_root().and_then(|root| match root.kind {
+                    crate::config_source::ConfigKind::Flake => {
+                        crate::config_source::flake_attribute(&root.path)
+                    }
+                    crate::config_source::ConfigKind::Classic => None,
+                })
+            },
+            move |result| match result.ok().flatten() {
+                Some(name) => {
+                    label.set_text(&format!("Driving configuration: {name}"));
+                    label.set_visible(true);
                 }
-                crate::config_source::ConfigKind::Classic => None,
-            });
-        match driving {
-            Some(name) => {
-                self.driving
-                    .set_text(&format!("Driving configuration: {name}"));
-                self.driving.set_visible(true);
-            }
-            None => self.driving.set_visible(false),
-        }
+                None => label.set_visible(false),
+            },
+        );
         match release::describe_for(&desired.borrow()) {
             Some(text) => {
                 self.release.set_text(&text);

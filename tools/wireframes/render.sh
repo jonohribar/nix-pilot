@@ -12,7 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p build
 
-REPO="$(cd../.. && pwd)"
+REPO="$(cd ../.. && pwd)"
 BIN="$REPO/_build/cargo/debug/proto"
 CSS="$(pwd)/style.css"
 OUT="$(pwd)"

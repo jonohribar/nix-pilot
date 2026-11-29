@@ -786,7 +786,16 @@ pub fn run(
     // A split view, not a hand-made Box: libadwaita owns the panel's width,
     // its collapse behaviour on narrow windows, and its scrolling.
     let body = adw::OverlaySplitView::new();
-    body.set_sidebar(Some(&sidebar.sidebar));
+    // The sidebar holds the search box and every category, so on a short
+    // window the lower items would otherwise be unreachable. The split view
+    // does not scroll its sidebar child; this does.
+    let sidebar_scroll = gtk4::ScrolledWindow::builder()
+        .child(&sidebar.sidebar)
+        .hscrollbar_policy(gtk4::PolicyType::Never)
+        .vscrollbar_policy(gtk4::PolicyType::Automatic)
+        .propagate_natural_height(false)
+        .build();
+    body.set_sidebar(Some(&sidebar_scroll));
     body.set_content(Some(&stack));
     body.set_pin_sidebar(true);
     body.set_show_sidebar(true);

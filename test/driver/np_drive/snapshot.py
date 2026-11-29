@@ -55,9 +55,14 @@ class Unit:
         return self.x <= x < self.x + self.w and self.y <= y < self.y + self.h
 
     def is_offscreen(self, window_w: int, window_h: int) -> bool:
-        """Check if the unit is entirely outside the window rect."""
-        return (self.x + self.w <= 0 or self.x >= window_w or
-                self.y + self.h <= 0 or self.y >= window_h)
+        """Check whether the unit is not wholly inside the window rect.
+
+        Full containment, not overlap: a button with one pixel inside the edge
+        still has its label and its click centre outside the window, which is
+        exactly the clipping this audit exists to catch.
+        """
+        return (self.x < 0 or self.y < 0 or
+                self.x + self.w > window_w or self.y + self.h > window_h)
 
     def is_reachable(self, window_w: int, window_h: int) -> bool:
         """On screen, or inside a scroll area that can bring it on screen."""

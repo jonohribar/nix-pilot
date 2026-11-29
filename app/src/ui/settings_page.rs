@@ -318,9 +318,10 @@ impl SettingsPage {
         // The device name is not just a preference: NixOS selects the flake's
         // configuration by name, so show which systems exist and flag a name
         // that matches none — the mistake that once broke every read.
-        let offered = crate::config_source::resolve_config_root()
-            .map(|root| crate::config_source::flake_attributes(&root.path))
-            .unwrap_or_default();
+        // Listing the flake's systems evaluates the flake. It fills a hint
+        // that only matters once the user edits the field, so it is fetched
+        // off the GTK thread instead of delaying the window.
+        let offered: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
         let device_card = self
             .cards
             .iter()
@@ -336,6 +337,7 @@ impl SettingsPage {
                 };
                 let typed = settings::stored_str(&desired.borrow().settings, card.key)
                     .unwrap_or_else(|| card.effective_str());
+                let offered = offered.borrow();
                 card.set_hint(crate::config_source::hostname_hint(&typed, &offered).as_deref());
             }
         });
@@ -349,6 +351,29 @@ impl SettingsPage {
             hint_for_save();
         });
         refresh_device_hint();
+        {
+            let offered = offered.clone();
+            let refresh = refresh_device_hint.clone();
+            crate::ui::async_task::run_on_main(
+                std::time::Duration::from_millis(100),
+                || {
+                    crate::config_source::resolve_config_root()
+                        .map(|root| match root.kind {
+                            crate::config_source::ConfigKind::Flake => {
+                                crate::config_source::flake_attributes(&root.path)
+                            }
+                            crate::config_source::ConfigKind::Classic => Vec::new(),
+                        })
+                        .unwrap_or_default()
+                },
+                move |result| {
+                    if let Ok(names) = result {
+                        *offered.borrow_mut() = names;
+                        refresh();
+                    }
+                },
+            );
+        }
         for card in &self.cards {
             card.wire(desired, save.clone());
         }

@@ -21,7 +21,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-MOD="$(pwd)/nixos-module/nix-pilot.nix"
+MOD="$(pwd)/app/nixos-module/nix-pilot.nix"
 TMP=$(mktemp -d /tmp/nix-pilot-vmapply-XXXX)
 trap 'rm -rf "$TMP"' EXIT
 

@@ -2,9 +2,9 @@
 # Packaging check: the nix-pilot NixOS module must evaluate cleanly when
 # enabled. Uses nixos-rebuild dry-build of a scratch, VM-shaped config that
 # imports the module (evaluation only — nothing builds, touches the host, or
-# activates). Run via: just app module-check
+# activates). Run via: just test module-check
 set -euo pipefail
-MOD="$(cd "$(dirname "$0")/../nixos-module" && pwd)/nix-pilot.nix"
+MOD="$(cd "$(dirname "$0")/../app/nixos-module" && pwd)/nix-pilot.nix"
 TMP=$(mktemp -d /tmp/nix-pilot-modcheck-XXXX)
 trap 'rm -rf "$TMP"' EXIT
 cat > "$TMP/config.nix" <<EOF

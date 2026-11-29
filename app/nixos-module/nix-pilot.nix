@@ -55,7 +55,7 @@ let
           fi
 ;;
         rollback)
-          nixos-rebuild --rollback
+          nixos-rebuild switch --rollback
 ;;
         # Storage upkeep: fixed, argument-free actions only. Estimates
         # and actual cleanup never take parameters from the caller; the app

@@ -79,7 +79,10 @@ impl TxStep {
             RollingBack => "Restoring the previous system…",
             BuildFailed => "Nothing was changed — building the change failed",
             ApplyFailed => "Applying failed — the previous system can be restored",
-            ApplyNotActivated => "Nothing was activated — the change is still ready to apply",
+            ApplyNotActivated => {
+                "The switch did not report activation — the change is still ready to apply. \
+                 If the system misbehaves, go back to a previous version from Your system"
+            }
             RollbackFailed => "Could not restore the previous system",
             RolledBack => "The previous system was restored",
             BootRecovery => "Recovery — this may be an earlier system",

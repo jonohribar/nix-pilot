@@ -77,35 +77,54 @@ pub fn snippet_for(root: &ConfigRoot) -> String {
 }
 
 /// The flake snippet, naming the two files the lines belong in.
+///
+/// A flake is free to build its host module from any file, or to define it
+/// inline, so the second half names a file only when one can be found: telling
+/// someone to edit a file that does not exist is worse than saying where the
+/// line belongs.
 fn flake_snippet(root: &ConfigRoot) -> String {
-    let host_module = host_module_path(root);
-    format!(
+    let flake = root.path.join("flake.nix").display().to_string();
+    let modules = format!(
         "# File: {flake}\n\
          # Add these two lines to the existing `modules = [ ... ]` list:\n\
          ./nix-pilot/module.nix\n\
-         ./nix-pilot/state.nix\n\n\
-         # File: {module}\n\
-         # Add this line to the module body, next to `networking.hostName`:\n\
-         services.nix-pilot.enable = true;",
-        flake = root.path.join("flake.nix").display(),
-        module = host_module.display(),
-    )
+         ./nix-pilot/state.nix"
+    );
+    let enable = match host_module_path(root) {
+        Some(module) => {
+            let module = module.display().to_string();
+            format!(
+                "# File: {module}\n\
+                 # Add this line to the module body, next to `networking.hostName`:\n\
+                 services.nix-pilot.enable = true;"
+            )
+        }
+        None => "# In the module that defines this host (wherever your flake keeps it):\n\
+                 services.nix-pilot.enable = true;"
+            .to_string(),
+    };
+    format!("{modules}\n\n{enable}")
 }
 
-/// Where the flake's host module probably lives, for the snippet's file name.
+/// Where the flake's host module is, when its location can be established.
 ///
-/// The app cannot know the layout for certain, so it prefers the conventional
-/// `hosts/<hostname>/default.nix` and otherwise names the flake's own file.
-fn host_module_path(root: &ConfigRoot) -> std::path::PathBuf {
+/// The conventional `hosts/<hostname>/default.nix` is checked on disk; a
+/// classic layout always has `configuration.nix`. Anything else returns
+/// nothing, because guessing a file name sends the user to edit a file that
+/// may not exist.
+fn host_module_path(root: &ConfigRoot) -> Option<std::path::PathBuf> {
     let conventional = root
         .path
         .join("hosts")
         .join(machine_hostname())
         .join("default.nix");
     if conventional.is_file() {
-        conventional
-    } else {
-        root.path.join("configuration.nix")
+        return Some(conventional);
+    }
+    let classic = root.path.join("configuration.nix");
+    match root.kind {
+        crate::config_source::ConfigKind::Classic => Some(classic),
+        crate::config_source::ConfigKind::Flake => None,
     }
 }
 
@@ -269,13 +288,33 @@ mod tests {
             "{snippet}"
         );
         assert!(snippet.contains("modules = "), "{snippet}");
-        // With no hosts/<hostname>/default.nix, it names the fallback file.
+        // A flake may define its host module anywhere, so with no
+        // hosts/<hostname>/default.nix the snippet must not invent a file name.
         assert!(
-            snippet.contains(&format!(
-                "# File: {}",
-                fixture.0.join("configuration.nix").display()
-            )),
+            !snippet.contains("configuration.nix"),
+            "invented a file name: {snippet}"
+        );
+        assert!(
+            snippet.contains("wherever your flake keeps it"),
             "{snippet}"
+        );
+        assert!(
+            snippet.contains("services.nix-pilot.enable = true;"),
+            "{snippet}"
+        );
+    }
+
+    #[test]
+    fn a_classic_root_snippet_names_configuration_nix() {
+        let fixture = Fixture::new("snippet-classic");
+        let root = ConfigRoot {
+            path: fixture.0.clone(),
+            kind: ConfigKind::Classic,
+        };
+        let snippet = snippet_for(&root);
+        assert!(
+            snippet.contains("configuration.nix"),
+            "a classic config always has one: {snippet}"
         );
     }
 
@@ -393,14 +432,19 @@ mod helper_script_tests {
         let start = module.find(marker).expect("helper text in the module") + marker.len();
         let rest = &module[start..];
         let end = rest.find("'';").expect("end of helper text");
-        rest[..end]
+        let text = rest[..end]
             .lines()
             .map(|line| line.strip_prefix("      ").unwrap_or(line))
             .collect::<Vec<_>>()
-            .join("\n")
+            .join("\n");
+        // The helper copies itself into /etc/nix-pilot on every run. A test
+        // must not do that: as root it would overwrite the real recovery copy
+        // with this temporary, unwrapped script.
+        text.replace("self_preserve || true", "true")
     }
 
-    /// Run the helper with `nixos-rebuild` stubbed, returning what the stub was
+    /// Run the helper with `nixos-rebuild` stubbed and self-preservation off,
+    /// returning what the stub was
     /// asked to do.
     fn run_helper(name: &str, args: &[&str]) -> String {
         let base = std::env::temp_dir().join(format!("np-helper-{}-{name}", std::process::id()));
@@ -450,9 +494,15 @@ mod helper_script_tests {
     #[test]
     fn rollback_reaches_the_real_command() {
         // Rollback used to call `ensure_area`, which does not exist, so every
-        // rollback failed with "command not found".
+        // rollback failed with "command not found". It must also name the
+        // action: with no subcommand, nixos-rebuild prints its help and exits
+        // zero, which the app would report as a successful rollback.
         let args = run_helper("rollback", &["rollback"]);
         assert!(args.contains("--rollback"), "rollback args: {args:?}");
+        assert!(
+            args.contains("switch"),
+            "rollback needs an action, got: {args:?}"
+        );
     }
 
     #[test]

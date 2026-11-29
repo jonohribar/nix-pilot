@@ -7,8 +7,12 @@ default:
 
 # Start the clickable prototype, which shows the layout without the real app.
 prototype:
+    @just --justfile ../justfile _cargo build --features devtools --bin proto
+    @if command -v blueprint-compiler >/dev/null 2>&1; then ./wireframes/compile.sh; else nix-shell ../app/dev-shell.nix --run './wireframes/compile.sh'; fi
     @just --justfile ../justfile _cargo run --features devtools --bin proto
 
-# Render the wireframe pictures from their .blp sources, next to the sources.
+# Render the wireframe pictures from their .blp sources. They land next to the
+# sources, because they are tracked design references, not build output.
 wireframes *states:
-    @./wireframes/render.sh {{states}}
+    @just --justfile ../justfile _cargo build --features devtools --bin proto
+    @if command -v blueprint-compiler >/dev/null 2>&1 && command -v xvfb-run >/dev/null 2>&1; then ./wireframes/render.sh {{states}}; else nix-shell ../app/dev-shell.nix --run './wireframes/render.sh {{states}}'; fi

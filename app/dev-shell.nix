@@ -15,6 +15,8 @@ in
 pkgs.mkShell {
   name = "nix-pilot-app-dev";
 
+  GSETTINGS_SCHEMAS_PATH = common.GSETTINGS_SCHEMAS_PATH;
+
   packages = with pkgs; [
     cargo
     rustc

@@ -132,11 +132,15 @@ fn recorded_store_bytes() -> Option<u64> {
         return None;
     }
     let paths: serde_json::Value = serde_json::from_str(&output.stdout).ok()?;
-    let total: u64 = paths
-        .as_array()?
-        .iter()
-        .filter_map(|path| path.get("narSize").and_then(serde_json::Value::as_u64))
-        .sum();
+    // Both shapes occur: an array of objects, and an object keyed by store
+    // path. Missing the second reported no usage on large stores.
+    let nar_size =
+        |path: &serde_json::Value| path.get("narSize").and_then(serde_json::Value::as_u64);
+    let total: u64 = match &paths {
+        serde_json::Value::Array(entries) => entries.iter().filter_map(nar_size).sum(),
+        serde_json::Value::Object(entries) => entries.values().filter_map(nar_size).sum(),
+        _ => return None,
+    };
     (total > 0).then_some(total)
 }
 

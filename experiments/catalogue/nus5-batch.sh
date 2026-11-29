@@ -16,7 +16,7 @@ POOL="results/cli-recovery-pool.txt"
 RUNLOG=/tmp/nus5-batch.log
 
 echo "nus.5 batch started $(date) — deadline ${DEADLINE}" | tee "$RUNLOG"
-while:; do
+while :; do
   now=$(date +%H:%M)
   if [[ "$now" > "$DEADLINE" ]]; then
     echo "deadline reached at $now — stopping (resumable)" | tee -a "$RUNLOG"

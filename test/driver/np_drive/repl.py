@@ -41,6 +41,20 @@ from.driver import AtspiDriver, atspi_session, dump_atspi_state, click_unit, xdo
 from.session import Session, isolated_session, find_catalogue_index
 
 
+def default_shots_dir() -> Path:
+    """Where screenshots go: the repository's _shots, wherever this runs from.
+
+    A relative path would land the pictures next to whatever directory the
+    driver was started in, which for `just test ui` is the test tree.
+    """
+    override = os.environ.get("NIX_PILOT_SHOTS_DIR")
+    if override:
+        return Path(override)
+    # This module lives at <repo>/test/driver/np_drive/.
+    repo_root = Path(__file__).resolve().parents[3]
+    return repo_root / "_shots"
+
+
 @dataclass
 class ReplState:
     """Mutable state for the REPL/scenario runner."""
@@ -48,7 +62,7 @@ class ReplState:
     session: Optional[Session] = None
     current_snapshot: Optional[Snapshot] = None
     previous_snapshot: Optional[Snapshot] = None
-    shots_dir: Path = Path("_shots")
+    shots_dir: Path = default_shots_dir()
     app_binary: str = ""
     catalogue_path: Optional[str] = None
     config_dir: Optional[str] = None

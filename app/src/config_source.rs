@@ -258,8 +258,12 @@ pub fn flake_attribute(root: &Path) -> Option<String> {
     }
     let name = query_flake_attributes(root)
         .and_then(|attributes| choose_attribute(&machine_hostname(), &attributes));
-    if let Ok(mut cache) = CACHE.lock() {
-        *cache = Some((root.to_path_buf(), name.clone()));
+    // A failed query is not cached: the user may be repairing the flake while
+    // the app is open, and a cached failure would outlive the repair.
+    if name.is_some() {
+        if let Ok(mut cache) = CACHE.lock() {
+            *cache = Some((root.to_path_buf(), name.clone()));
+        }
     }
     name
 }
