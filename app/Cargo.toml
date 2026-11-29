@@ -7,6 +7,9 @@ description = "nix-pilot desktop client: Settings, Software Store, Updates (Rust
 [features]
 # Development tools only: the installed package builds without them.
 devtools = []
+# Test-only overrides (NIX_PILOT_TEST_*): the installed package builds
+# without them, so the shipped binary cannot honour those variables.
+test-hooks = []
 
 [[bin]]
 name = "proto"

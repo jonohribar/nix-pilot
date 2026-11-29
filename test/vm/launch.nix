@@ -9,7 +9,7 @@
 { pkgs ? (builtins.getFlake "nixpkgs").legacyPackages.x86_64-linux }:
 
 let
-  app = pkgs.callPackage ../../app/package.nix { };
+  app = pkgs.callPackage ../../app/package.nix { withTestHooks = true; };
   drive = "${../driver}";
   python = pkgs.python3.withPackages (ps: [ ps.pygobject3 ps.dogtail ]);
   giLibs = with pkgs; [

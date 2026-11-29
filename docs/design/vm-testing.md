@@ -42,7 +42,7 @@ Three dev-only environment hooks, documented and inert unless set, remove that b
 | `NIX_PILOT_TEST_SYSTEM_LINK` | path the activation check reads instead of `/run/current-system`, so tests can simulate a changed system |
 | `NIX_PILOT_TEST_BUILD` | `fail` or a duration, so prepare fails or takes a known time |
 
-These follow the existing `NIX_PILOT_UI_DUMP` / `NIX_PILOT_WINDOW_SIZE` precedent: unset means production behaviour.
+These follow the existing `NIX_PILOT_UI_DUMP` / `NIX_PILOT_WINDOW_SIZE` precedent: unset means production behaviour, and in the installed package they do not exist at all.
 
 ## Isolation and repeatability
 
@@ -83,7 +83,9 @@ It should be converted rather than duplicated: `nixosTest` provides the boot, th
 ## Status
 
 Phase 1 is in place as `test/vm/launch.nix` (`just test vm-launch`): a NixOS boots, the app is built as a derivation (`app/package.nix`), starts on its own X server with AT-SPI inside the VM, and the driver asserts the store shell.
-Phase 2 is in place as `app/src/test_hooks.rs`: `NIX_PILOT_TEST_HELPER`, `NIX_PILOT_TEST_SYSTEM_LINK` and `NIX_PILOT_TEST_BUILD`, inert unless set.
+Phase 2 is in place as `app/src/test_hooks.rs`: `NIX_PILOT_TEST_HELPER`, `NIX_PILOT_TEST_SYSTEM_LINK` and `NIX_PILOT_TEST_BUILD`.
+They are compiled in only with the `test-hooks` feature; `app/package.nix` defaults to off and the VM tests ask for it with `withTestHooks = true`, so the installed binary contains no code that reads those variables and no environment can make it lie about a build or point it at another helper.
+The gate compiles both binaries (`cargo check --features test-hooks`), so the two cannot drift apart unnoticed.
 Phase 3 is in place as `test/vm/helper.nix` (`just test vm-helper`) for the install-level half: the module installs its polkit action, the helper advertises `nix-pilot-helper-api: 2`, and a fixture flake with the module imported evaluates and builds by name, offline.
 
 Running the real `switch` inside the test VM is blocked, and the reason is now known: activation of a foreign system in a test VM tries to **stop the test harness's own mounts**, failing with `Failed to stop nix-store.mount` and `Failed unmounting /nix/store`, and it takes the driver's shell down with it.

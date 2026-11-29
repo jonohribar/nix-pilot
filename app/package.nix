@@ -11,6 +11,9 @@
   libadwaita,
   glib,
   gsettings-desktop-schemas,
+  # The virtual-machine tests need the NIX_PILOT_TEST_* overrides compiled
+  # in; the installed package keeps them out.
+  withTestHooks ? false,
 }:
 
 rustPlatform.buildRustPackage {
@@ -19,6 +22,8 @@ rustPlatform.buildRustPackage {
   src = lib.cleanSource ./.;
 
   cargoLock.lockFile = ./Cargo.lock;
+
+  buildFeatures = lib.optional withTestHooks "test-hooks";
 
   nativeBuildInputs = [ pkg-config wrapGAppsHook4 ];
   buildInputs = [ gtk4 libadwaita glib gsettings-desktop-schemas ];
