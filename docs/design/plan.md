@@ -26,7 +26,7 @@ The plan has twelve sections. Each section has one destination under `docs/` and
 | 4 | Architecture | How the product is built: UI, product model, backend, catalogue service | `docs/design/architecture.md` | Written |
 | 5 | Specifications | Precise engineering specifications per subsystem | `docs/design/specifications/*.md` | Written (failure-and-recovery, catalogue-pipeline, settings-schema) |
 | 6 | Verification | How we prove requirements: phase gates, acceptance criteria, measurement | `docs/design/verification.md` | Written (Phase 0 measurement plan) |
-| 7 | Validation | How we confirm the product meets user needs: usability, user testing | `docs/design/validation.md` | none yet | Deliberately empty; epic created when content exists |
+| 7 | Validation | How we confirm the product meets user needs: usability, user testing | `docs/design/validation.md` | Not started | Deliberately empty; content is added when that work starts |
 | 8 | Desired-state ownership | Ownership of package intent, setting values, persistence, and validation boundaries | `docs/design/refactor-plan.md#desired-state-and-setting-ownership` | Implemented |
 | 9 | System-query boundaries | Isolation of account and live-system queries from GTK surfaces | `docs/design/refactor-plan.md#system-and-account-query-boundary` | Implemented |
 | 10 | UI transaction lifecycle | Transaction state, Apply/rollback actions, and background-work lifecycle | `docs/design/refactor-plan.md#ui-transaction-and-background-work-lifecycle` | Implemented |
@@ -81,7 +81,7 @@ Each destination document folds in the review changes recorded in `docs/research
 | `docs/requirements/requirements.md` | Ranking as a separate signal; transparent labels; no telemetry by default |
 | `docs/design/architecture.md` | Settings lifecycle as a maintained surface; catalogue pipeline as a product |
 | `docs/design/architecture.md` + `docs/design/specifications/failure-and-recovery.md` | Transaction guarantee (failed build never leaves partial state) specified and tested |
-| `docs/design/risks.md` (merged into register) | Risk register format with likelihood/impact/owner/status | Done at creation; tasks carry open decisions |
+| `docs/design/risks.md` (merged into register) | Risk register format with likelihood/impact/owner/status | Done at creation; open decisions are recorded in the decision log |
 | `docs/design/verification.md` (phase gates) | Negative Phase 0 result is a scope change, not a defect |
 | `docs/design/verification.md` | Phase 1 criterion tightened: recover without a terminal |
 | Preserved as links inside translated documents | Links kept with their source claim | — |
@@ -102,5 +102,5 @@ All product decisions D1–D15 are resolved; their outcomes are maintained in on
 - The app builds a candidate generation from a persisted desired-state doc (D20/D21) and ships the activation module + polkit helper (D24–D26) with the added `gc`/`optimise`/`gc-estimate` fixed actions. Activation was verified on an installed host in the 2026-11-25 system test, which found that applying a change could drop the module and strand the user; a persistent helper copy now keeps revert available, and the full fix is folded into the D31 module-in-config direction.
 - Configuration authority direction (D31): the app module lives inside the user's own config, desired-state is the single source of truth for packages + app-owned settings, and overrides make the app authoritative over a pre-filled base without a clean config. Full direction in the spec: [config-authority.md](specifications/config-authority.md).
 - The 2026-11-25 laptop system test ran install / prepare / apply / revert manually and exposed several Store-to-Apply blockers (catalogue linuxOK, restricted-licence-aware check, settings-only prepare, Apply wording, unscrollable detail page) now fixed on main; the headless AT-SPI GUI gate and `just verify` now run those GUI checks in CI.
-- The app-internals review identified ownership and dependency crossings, concentrated UI composition, a possible Apply/rollback callback lifecycle defect, and backend responsibility overlap. The scoped refactor is planned in sections 8–12 and tracked by, and; implementation order and boundary rules are in [refactor-plan.md](refactor-plan.md).
+- The app-internals review identified ownership and dependency crossings, concentrated UI composition, a possible Apply/rollback callback lifecycle defect, and backend responsibility overlap. The scoped refactor is planned in sections 8–12; implementation order and boundary rules are in [refactor-plan.md](refactor-plan.md).
 - All destinations under `docs/` are written except `validation.md` (planned placeholder).

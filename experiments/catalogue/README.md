@@ -1,6 +1,6 @@
 # Phase 0 — Catalogue generation investigation
 
-Research instrument for the catalogue-generation wager: can a useful application catalogue be generated from Nixpkgs and upstream metadata without building everything and without per-package curation? This is task ``; the measurement plan and acceptance floors live in [verification.md](../../docs/design/verification.md), the pipeline design in [catalogue-pipeline.md](../../docs/design/specifications/catalogue-pipeline.md).
+Research instrument for the catalogue-generation wager: can a useful application catalogue be generated from Nixpkgs and upstream metadata without building everything and without per-package curation? This is a research task; the measurement plan and acceptance floors live in [verification.md](../../docs/design/verification.md), the pipeline design in [catalogue-pipeline.md](../../docs/design/specifications/catalogue-pipeline.md).
 
 Status: scoped preliminary result on this machine: enumeration proven, output-discovery and the Exec-level join look strong on a hand sample, unfree coverage confirmed open. Research-stage: harness is deliberately small and ad hoc; the finding, not the code, is the deliverable.
 
@@ -81,7 +81,7 @@ This is an automated proxy for the QA sample; the human-reviewed sample with sco
 | The one WRONG match | `notion` — a tiling window manager, not the notes app (precision trap) |
 | MISSING | Kdenlive, Spectacle, Cursor, Docker Desktop — not installable from this set, so never listed (products the set cannot install do not appear) |
 
-Reading: the naive name→attribute join is strong on recall (94 %) and nearly perfect on precision (98.8 %) *once classification stops libs/CLIs from being presented as app tiles* — without that guard precision would drop to 77 %. This is the empirical case for the classification tiering (D13) and for the CLI-labelled result-class proposal (``).
+Reading: the naive name→attribute join is strong on recall (94 %) and nearly perfect on precision (98.8 %) *once classification stops libs/CLIs from being presented as app tiles* — without that guard precision would drop to 77 %. This is the empirical case for the classification tiering (D13) and for the CLI-labelled result-class proposal (an open design question).
 
 ## Classification probe (description heuristics)
 
@@ -96,7 +96,7 @@ Reading: the naive name→attribute join is strong on recall (94 %) and nearly p
 
 Finding: description heuristics find real apps (near-total recall) but cannot reliably reject CLIs — meaning alone is not enough. The plan's sharper signal is output-derived desktop-entry evidence, which the (deferred) coverage scan will supply; note even desktop presence has edge cases (htop ships a `.desktop`), supporting the CLI-labelled result class.
 
-## Unfree outputs on public caches (`` baseline)
+## Unfree outputs on public caches (baseline)
 
 Unfree packages (`discord`, `spotify`, `slack`, `vscode`, `google-chrome`) are fully present in the default export with complete metadata — the gate refuses instantiating/building them, not enumerating them, so the catalogue can list them by default (D1) with the metadata evaluation provides.
 
@@ -108,7 +108,7 @@ Their outputs, however, are absent from public caches at this snapshot, checked 
 | spotify | 404 | 404 |
 | slack | 404 | 404 |
 
-So unfree metadata is cheaply cataloguable, but output-derived enrichment (icons, desktop entries, metainfo) and binary substitution for unfree apps require a route that does not exist on the official or nix-community caches today (``).
+So unfree metadata is cheaply cataloguable, but output-derived enrichment (icons, desktop entries, metainfo) and binary substitution for unfree apps require a route that does not exist on the official or nix-community caches today.
 
 ## First searchable catalogue
 
@@ -143,7 +143,7 @@ This is the store's app-universe size expectation and the empirical case for cla
 
 Calibration: description/mainProgram heuristics alone over-flood (54 % apps at a low threshold). Requiring app−cli ≥ 3 reproduces the measured coverage base rate almost exactly — 3,181 app candidates = 12.9 % vs the 13.0 % ± 3.8 % coverage-survey estimate. The count-calibrated universe is the defensible part; confidence in v1 is high but undifferentiated (a calibrated binary, not a tier), so rich/basic/uncertain differentiation still needs desktop-entry evidence (the coverage-pipeline upgrade path).
 
-Index contents: 3,074 apps (100 % with description by construction; 96 % Linux-installable; 95 % with mainProgram), 289 terminal applications (the TUI grey zone, pulled out of apps so they are never sold as GUI apps — `astroterm`, `termirs`, `bork`), 18,667 command-line tools, 2,628 excluded libraries. The taxonomy is mutable: more categories can be added and "everything not an app" can share a bucket, so a misplacement is presentation-only, never data loss; the evidence-driven rerun (``) is what ultimately sharpens the assignment.
+Index contents: 3,074 apps (100 % with description by construction; 96 % Linux-installable; 95 % with mainProgram), 289 terminal applications (the TUI grey zone, pulled out of apps so they are never sold as GUI apps — `astroterm`, `termirs`, `bork`), 18,667 command-line tools, 2,628 excluded libraries. The taxonomy is mutable: more categories can be added and "everything not an app" can share a bucket, so a misplacement is presentation-only, never data loss; an evidence-driven rerun is what ultimately sharpens the assignment.
 
 ## Evidence run (`nus.4`) — complete (2026-11-18)
 
@@ -191,7 +191,7 @@ Big finding: **the count-calibrated heuristic app class (3,181) is only ~1/3 evi
 - **Join precision/recall at scale** on a hand-labelled QA sample (hundreds of apps), including ambiguous and cross-package cases.
 - **GUI-coverage estimate**: what share of all derivations ship desktop entries/metainfo. Needs stable network / real infra (this machine's cache connection is flaky; harness `sample-coverage.js` is ready and resumable).
 - **Hand-labelled QA sample**: [qa/sample-v1.md](qa/sample-v1.md) is generated and pre-scored, ready for human review (QA, not curation) per the measurement plan.
-- **Unfree images/metadata path** (``): baseline recorded above (404 on official and nix-community caches); the alternate route is still open.
+- **Unfree images/metadata path:** baseline recorded above (404 on official and nix-community caches); the alternate route is still open.
 
 ## Run
 

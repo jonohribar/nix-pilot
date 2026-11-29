@@ -16,7 +16,7 @@ This folder records research done before implementation begins. It exists to pre
 
 `05` is the measured outcome of the Phase 0 prototypes in `../design/../experiments/` (the instruments live in `experiments/catalogue/`); it supersedes the open question in `02` with numbers.
 
-Living project artifacts live in `../design/` — navigation hub `../design/plan.md` (plan structure, destination map, epic links), risk register `../design/risks.md`, architecture, specifications and verification. Requirement statements live in `../requirements/`. This folder holds stable research findings only.
+Living project artifacts live in `../design/` — navigation hub `../design/plan.md` (plan structure, destination map, links to each destination), risk register `../design/risks.md`, architecture, specifications and verification. Requirement statements live in `../requirements/`. This folder holds stable research findings only.
 
 ## Research summary (verdict)
 
