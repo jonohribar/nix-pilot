@@ -19,7 +19,17 @@
 rustPlatform.buildRustPackage {
   pname = "nix-pilot-app";
   version = "0.1.0";
-  src = lib.cleanSource ./.;
+  # Source only. The build cache, virtual-machine disks and captured pictures
+  # are not inputs, and `cleanSource` alone does not exclude them: a stray
+  # target/ would be hashed and copied into the store on every build.
+  src = lib.cleanSourceWith {
+    src = ./.;
+    filter = path: type:
+      let base = baseNameOf path;
+      in lib.cleanSourceFilter path type
+      && !(builtins.elem base [ "target" "result" "shots" "__pycache__" ])
+      && !(lib.hasSuffix ".qcow2" base);
+  };
 
   cargoLock.lockFile = ./Cargo.lock;
 

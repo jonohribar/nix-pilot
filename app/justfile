@@ -29,4 +29,4 @@ docs:
 
 # Build the installable Nix package, the way the system module installs it.
 package:
-    nix-build -E 'with import <nixpkgs> {}; callPackage ./package.nix {}' --no-out-link
+    nix-build -E 'let pkgs = (builtins.getFlake "nixpkgs").legacyPackages.x86_64-linux; in pkgs.callPackage ./package.nix {}' --no-out-link

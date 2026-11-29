@@ -20,6 +20,9 @@ mod experiments 'experiments/catalogue/justfile'
 # Delete everything generated: build outputs, screenshots, VM disks, bytecode.
 clean:
     rm -rf _build _shots
+    # Paths the repository used before the layout change, so an older clone is
+    # cleaned by the same command instead of keeping gigabytes around.
+    rm -rf app/target app/result app/shots tools/wireframes/build app/nixos.qcow2
     find . -name __pycache__ -type d -not -path './.git/*' -prune -exec rm -rf {} +
     @echo "deleted _build, _shots and Python bytecode"
 

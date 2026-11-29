@@ -11,6 +11,13 @@
 /_build/
 /_shots/
 
+# Paths the repository used before the layout change. Kept so an older clone
+# cannot commit its build cache by accident, and so `just clean` can find it.
+/app/target/
+/app/result
+/app/shots/
+/app/nixos.qcow2
+
 # python bytecode (test harness)
 __pycache__/
 *.pyc

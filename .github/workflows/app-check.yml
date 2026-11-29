@@ -20,7 +20,8 @@ jobs:
       - name: Check the code
         run: >-
           nix-shell ./shell.nix --run
-          'cd app && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test'
+          'cd app && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+          && cargo check --features test-hooks'
 
   launch:
     name: The app starts and shows its window
