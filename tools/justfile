@@ -9,6 +9,6 @@ default:
 prototype:
     @just --justfile ../justfile _cargo run --features devtools --bin proto
 
-# Render the wireframe pictures from their .blp sources into _shots/wireframes.
+# Render the wireframe pictures from their .blp sources, next to the sources.
 wireframes *states:
     @./wireframes/render.sh {{states}}

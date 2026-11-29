@@ -19,14 +19,14 @@ Working rules:
 The plan has twelve sections. Each section has one destination under `docs/` and a status.
 
 | # | Section | Content | Destination | Status |
-|---|---|---|---|---|---|
+|---|---|---|---|---|
 | 1 | User needs | Who the product is for; primary user, destinations, example journeys | `docs/requirements/user-needs.md` | Written |
 | 2 | Risks | Uncertain events with likelihood, impact, mitigation, owner | `docs/design/risks.md` | Written (12 risks, R01–R12) |
 | 3 | Requirements | What the product must do: constraints, functional needs, explicit non-goals | `docs/requirements/requirements.md` | Written |
 | 4 | Architecture | How the product is built: UI, product model, backend, catalogue service | `docs/design/architecture.md` | Written |
 | 5 | Specifications | Precise engineering specifications per subsystem | `docs/design/specifications/*.md` | Written (failure-and-recovery, catalogue-pipeline, settings-schema) |
 | 6 | Verification | How we prove requirements: phase gates, acceptance criteria, measurement | `docs/design/verification.md` | Written (Phase 0 measurement plan) |
-| 7 | Validation | How we confirm the product meets user needs: usability, user testing | `docs/design/validation.md` | Not started | Deliberately empty; content is added when that work starts |
+| 7 | Validation | How we confirm the product meets user needs: usability, user testing | `docs/design/validation.md` | Deliberately empty; content is added when that work starts |
 | 8 | Desired-state ownership | Ownership of package intent, setting values, persistence, and validation boundaries | `docs/design/refactor-plan.md#desired-state-and-setting-ownership` | Implemented |
 | 9 | System-query boundaries | Isolation of account and live-system queries from GTK surfaces | `docs/design/refactor-plan.md#system-and-account-query-boundary` | Implemented |
 | 10 | UI transaction lifecycle | Transaction state, Apply/rollback actions, and background-work lifecycle | `docs/design/refactor-plan.md#ui-transaction-and-background-work-lifecycle` | Implemented |
@@ -72,8 +72,8 @@ The tree lists actual files. Planned destinations not yet written — `validatio
 Each destination document folds in the review changes recorded in `docs/research/04-recommendations.md`.
 
 | Destination | Review change folded in |
-|---|---|---|
-| Condensed into this plan file | None (superseded by plan) | — |
+|---|---|
+| Condensed into this plan file | None (superseded by plan) |
 | `docs/requirements/user-needs.md` | Outcome language; curated settings, not option trees |
 | `docs/requirements/requirements.md` | Precise no-curation statement (decision D4); settings surface carried as a maintained product surface |
 | `docs/design/specifications/catalogue-pipeline.md` | No hand-maintained per-package content (D4); unfree-package policy (D1); confidence tiers enforced |
@@ -81,10 +81,10 @@ Each destination document folds in the review changes recorded in `docs/research
 | `docs/requirements/requirements.md` | Ranking as a separate signal; transparent labels; no telemetry by default |
 | `docs/design/architecture.md` | Settings lifecycle as a maintained surface; catalogue pipeline as a product |
 | `docs/design/architecture.md` + `docs/design/specifications/failure-and-recovery.md` | Transaction guarantee (failed build never leaves partial state) specified and tested |
-| `docs/design/risks.md` (merged into register) | Risk register format with likelihood/impact/owner/status | Done at creation; open decisions are recorded in the decision log |
+| `docs/design/risks.md` (merged into register) | Risk register format with likelihood/impact/owner/status; open decisions are recorded in the decision log |
 | `docs/design/verification.md` (phase gates) | Negative Phase 0 result is a scope change, not a defect |
 | `docs/design/verification.md` | Phase 1 criterion tightened: recover without a terminal |
-| Preserved as links inside translated documents | Links kept with their source claim | — |
+| Preserved as links inside translated documents | Links kept with their source claim |
 
 
 ## Decisions
