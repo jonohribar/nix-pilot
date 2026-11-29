@@ -348,7 +348,7 @@ def find_search_entry(driver: AtspiDriver) -> Optional[Atspi.Accessible]:
     """
     check = driver.find_by_role_and_name(
         driver.app, "check box", "Hide packages with licence restrictions"
-)
+        )
     scope = None
     if check is not None:
         # Walk up to a container that holds an entry (the store page box).

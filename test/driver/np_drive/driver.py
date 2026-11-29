@@ -410,7 +410,7 @@ def find_search_entry(driver: AtspiDriver) -> Optional[Atspi.Accessible]:
     """Find the store-local search entry."""
     check = driver.find_by_role_and_name(
         driver.app, "check box", "Hide packages with licence restrictions"
-)
+        )
     scope = None
     if check is not None:
         parent = check
@@ -455,7 +455,7 @@ def atspi_to_units(root: Atspi.Accessible) -> List[Unit]:
         acc: Atspi.Accessible,
         parent_window: Optional[Atspi.Accessible] = None,
         in_scroll: bool = False,
-):
+        ):
         nonlocal uid
         try:
             role_name = acc.get_role_name()
@@ -535,7 +535,7 @@ def atspi_to_units(root: Atspi.Accessible) -> List[Unit]:
             sensitive=sensitive,
             focused=focused,
             scrollable=here_scroll,
-))
+            ))
         uid += 1
 
         for child in _iter_children(acc):
@@ -605,7 +605,7 @@ def dump_atspi_state(driver: AtspiDriver) -> Snapshot:
         window_h=window_h,
         page=page,
         units=units,
-)
+        )
 
 
 def xdotool_click(x: int, y: int, display: Optional[str] = None) -> bool:
@@ -619,12 +619,12 @@ def xdotool_click(x: int, y: int, display: Optional[str] = None) -> bool:
             ["xdotool", "mousemove", "--sync", str(x), str(y)],
             env={**os.environ, "DISPLAY": display},
             check=True, timeout=5
-)
+            )
         subprocess.run(
             ["xdotool", "click", "1"],
             env={**os.environ, "DISPLAY": display},
             check=True, timeout=5
-)
+            )
         return True
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError):
         return False
@@ -638,7 +638,7 @@ def xdotool_type(text: str, display: Optional[str] = None) -> bool:
             ["xdotool", "type", "--delay", "10", text],
             env={**os.environ, "DISPLAY": display},
             check=True, timeout=10
-)
+            )
         return True
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError):
         return False
@@ -652,7 +652,7 @@ def xdotool_key(combo: str, display: Optional[str] = None) -> bool:
             ["xdotool", "key", combo],
             env={**os.environ, "DISPLAY": display},
             check=True, timeout=5
-)
+            )
         return True
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError):
         return False
@@ -669,7 +669,7 @@ def screenshot(path: str, display: Optional[str] = None) -> bool:
             ["import", "-window", "root", path],
             env={**os.environ, "DISPLAY": display},
             check=True, timeout=10
-)
+            )
         return True
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError):
         return False
@@ -680,7 +680,7 @@ def click_unit(
     unit: Unit,
     use_fallback: bool = True,
     display: Optional[str] = None,
-) -> bool:
+    ) -> bool:
     """
     Click a unit: try AT-SPI action first, fall back to xdotool at unit center.
     `display` is the live session's X display for the xdotool fallback; when

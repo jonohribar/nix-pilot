@@ -140,7 +140,7 @@ def test_click_point():
         id=0, kind="button", role="push button", name="Test", label="Test",
         x=10, y=20, w=100, h=50,
         visible=True, sensitive=True, focused=False
-)
+        )
     assert u.center == (60, 45)
     assert u.rect == (10, 20, 100, 50)
     print("test_click_point PASSED")

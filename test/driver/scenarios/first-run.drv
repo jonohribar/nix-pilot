@@ -3,7 +3,7 @@
 # flake (not a stale /etc/nixos), write its app-owned files into the config
 # tree, and show the flake snippet on the setup page.
 #
-# Launch: np-drive --app ./target/debug/nix-pilot-app --config-dir /tmp/np-drive-fixture scenarios/first-run.drv
+# Launch: np-drive --app _build/cargo/debug/nix-pilot-app --config-dir /tmp/np-drive-fixture test/driver/scenarios/first-run.drv
 state
 assert page:setup
 assert text:Found your configuration

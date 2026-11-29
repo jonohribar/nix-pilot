@@ -256,7 +256,7 @@ mod tests {
         std::fs::write(
             fixture.0.join("config.nix"),
             format!(
-                "{{ config, pkgs, lib,... }}:\n{{\n  imports = [ <nixpkgs/nixos> {} ];\n  system.stateVersion = \"26.05\";\n}}\n",
+                "{{ config, pkgs, lib, ... }}:\n{{\n  imports = [ <nixpkgs/nixos> {} ];\n  system.stateVersion = \"26.05\";\n}}\n",
                 state.display()
 ),
 )

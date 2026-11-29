@@ -100,7 +100,7 @@ class Session:
             start_new_session=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-)
+            )
         self.processes.append(proc)
         return proc
 
@@ -299,7 +299,7 @@ def isolated_session(
     dump_file: Optional[str] = None,
     extra_env: Optional[Dict[str, str]] = None,
     timeout: float = DEFAULT_TIMEOUT,
-) -> "Session":
+    ) -> "Session":
     """
     Context manager for an isolated test session.
 
@@ -315,7 +315,7 @@ def isolated_session(
         xvfb_display=xvfb_display,
         dump_file=dump_file,
         extra_env=extra_env,
-)
+        )
     try:
         session.start()
         # Wait briefly for session to stabilize
@@ -332,7 +332,7 @@ def find_catalogue_index(repo_root: Optional[str] = None) -> Optional[str]:
         repo_root = os.environ.get(
             "NIX_PILOT_REPO_ROOT",
             os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")),
-)
+            )
 
     # Try committed fixture first
     fixture = os.path.join(repo_root, "test", "data", "catalogue-index.json")
@@ -370,7 +370,7 @@ if __name__ == "__main__":
         config_dir=args.config_dir,
         dump_file=dump_file,
         timeout=args.timeout,
-) as session:
+        ) as session:
         print("Session started, waiting for snapshot...")
         if session.wait_for_snapshot(args.timeout):
             print(f"Snapshot written to {dump_file}")

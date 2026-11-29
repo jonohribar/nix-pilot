@@ -9,7 +9,8 @@
 # of that same session.
 #
 # Usage (from app/):
-#   nix-shell test/shell.nix --run './scripts/a11y/run-test.sh scripts/a11y/test_nav_settings.py target/debug/nix-pilot-app'
+#   nix-shell test/shell.nix --run './test/accessibility/run-test.sh \
+#     test/accessibility/test_nav_settings.py'
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 TEST="$1"

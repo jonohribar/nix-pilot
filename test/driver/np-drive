@@ -29,7 +29,7 @@ def main():
 Examples:
   np-drive                                    # Interactive REPL
   np-drive scenario.drv                       # Run scenario file
-  np-drive --app ./target/debug/nix-pilot-app # REPL with live session
+  np-drive --app ../_build/cargo/debug/nix-pilot-app # REPL with live session
   np-drive --app ./app --scenario test.drv    # Run scenario with live session
   np-drive --self-test                        # Run unit tests
 """

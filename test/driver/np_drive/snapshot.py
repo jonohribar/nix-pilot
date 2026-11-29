@@ -201,7 +201,7 @@ def parse_snapshot(json_text: str) -> Snapshot:
         window_h=window.get("h", 0),
         page=page,
         units=units,
-)
+        )
 
 
 def load_snapshot(path: str) -> Snapshot:
@@ -265,7 +265,7 @@ def summarize(snapshot: Snapshot) -> Summary:
         focused_unit_id=focused_unit_id,
         visible_page=visible_page,
         total_visible_text_length=total_visible_text_length,
-)
+        )
 
 
 @dataclass
@@ -316,7 +316,7 @@ def diff_snapshots(old: Snapshot, new: Snapshot) -> DiffResult:
         changed_visible=changed_visible,
         changed_sensitive=changed_sensitive,
         changed_name=changed_name,
-)
+        )
 
 
 def format_summary(summary: Summary) -> str:

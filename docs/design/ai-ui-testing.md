@@ -141,7 +141,7 @@ failure to find the app.
 ```bash
 cd app
 xvfb-run --auto-servernum dbus-run-session -- at-spi-bus-launcher --launch-immediately &
-./target/debug/nix-pilot-app &
+_build/cargo/debug/nix-pilot-app &
 # then: from gi.repository import Atspi; Atspi.get_desktop(0) sees frame 'nix-pilot'
 ```
 

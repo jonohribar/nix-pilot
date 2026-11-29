@@ -33,7 +33,7 @@ impl Default for Class {
 }
 
 impl Class {
-    /// Per-row label ("Application", "Command-line tool",...).
+    /// Per-row label ("Application", "Command-line tool", ...).
     pub fn label(self) -> &'static str {
         match self {
             Class::App => "Application",
@@ -44,7 +44,7 @@ impl Class {
         }
     }
 
-    /// Plural label for group headers ("Applications",...).
+    /// Plural label for group headers ("Applications", ...).
     pub fn group_label(self) -> &'static str {
         match self {
             Class::App => "Applications",

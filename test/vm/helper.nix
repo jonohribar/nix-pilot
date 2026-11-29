@@ -3,7 +3,7 @@
 # itself is wrong — the class of bug that previously only appeared by hand
 # after a failed apply.
 #
-# Run:  nix-build test/vm/helper.nix      (or: just app::vm-apply)
+# Run:  nix-build test/vm/helper.nix      (or: just test vm-helper)
 { nixpkgs ? builtins.getFlake "nixpkgs", pkgs ? nixpkgs.legacyPackages.x86_64-linux }:
 
 let

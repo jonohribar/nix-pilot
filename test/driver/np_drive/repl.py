@@ -608,7 +608,7 @@ np-drive commands:
             print(
                 f"ASSERT FAIL: {len(unreachable)} unreachable units: "
                 + ", ".join(f"{u.id}:{u.name or u.role}" for u in unreachable[:6])
-)
+                )
             return False
 
         elif assertion == "none-unnamed":
@@ -758,14 +758,14 @@ def create_repl(
     dump_file: str = "/tmp/nix-pilot-ui.json",
     use_session: bool = False,
     skip_setup: bool = False,
-) -> Repl:
+    ) -> Repl:
     """Factory to create a Repl with optional live session."""
     state = ReplState(
         app_binary=app_binary,
         catalogue_path=catalogue_path,
         config_dir=config_dir,
         dump_file=dump_file,
-)
+        )
 
     if use_session and app_binary:
         # Start isolated session
@@ -775,7 +775,7 @@ def create_repl(
             config_dir=config_dir,
             dump_file=dump_file,
             skip_setup=skip_setup,
-)
+            )
         session.start()
         time.sleep(2)  # Let session stabilize
         state.session = session
@@ -813,7 +813,7 @@ if __name__ == "__main__":
         config_dir=args.config_dir,
         dump_file=args.dump_file,
         use_session=bool(args.app),
-)
+        )
 
     if args.scenario:
         sys.exit(repl.run_scenario(args.scenario))

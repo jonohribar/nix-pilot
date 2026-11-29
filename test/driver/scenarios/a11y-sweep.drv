@@ -4,7 +4,7 @@
 # chrome (the headerbar's title buttons) is exempt, as are disabled controls
 # (not actionable) and units with an unassigned (__Unknown) role.
 #
-# Launch: np-drive --app ./target/debug/nix-pilot-app --config-dir /tmp/np-drive-fixture scenarios/a11y-sweep.drv
+# Launch: np-drive --app _build/cargo/debug/nix-pilot-app --config-dir /tmp/np-drive-fixture test/driver/scenarios/a11y-sweep.drv
 assert page:setup
 assert none-unnamed
 assert none-clipped

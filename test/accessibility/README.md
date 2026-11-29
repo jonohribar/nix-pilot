@@ -18,7 +18,7 @@ pixels, enabling fast, reliable CI verification of UI behaviour.
 
 ## Requirements
 
-The test environment is provided by `app/test-atspi.nix` (see below). It includes:
+The test environment is provided by `test/shell.nix` (see below). It includes:
 
 - Xvfb (virtual display)
 - dbus (session bus)
@@ -34,17 +34,17 @@ The test environment is provided by `app/test-atspi.nix` (see below). It include
 ```bash
 cd app
 nix-shell shell.nix --run 'cargo build'
-# Binary at ./target/debug/nix-pilot-app
+# Binary at _build/cargo/debug/nix-pilot-app
 ```
 
 ### 2. Enter the AT-SPI test shell
 
 ```bash
-nix-shell test-atspi.nix
+nix-shell test/shell.nix
 ```
 
 This drops you into a shell with the test dependencies. Build the app in step
-1 first if `./target/debug/nix-pilot-app` does not already exist.
+1 first if `_build/cargo/debug/nix-pilot-app` does not already exist.
 
 ### 3. Run a test
 
@@ -53,9 +53,9 @@ and display:
 
 ```bash
 ./scripts/a11y/run-test.sh \
-  ./scripts/a11y/test_nav_settings.py ./target/debug/nix-pilot-app
+  ./test/accessibility/test_nav_settings.py _build/cargo/debug/nix-pilot-app
 ./scripts/a11y/run-test.sh \
-  ./scripts/a11y/test_search.py ./target/debug/nix-pilot-app
+  ./test/accessibility/test_search.py _build/cargo/debug/nix-pilot-app
 ```
 
 Or run both via the justfile recipe (see below):

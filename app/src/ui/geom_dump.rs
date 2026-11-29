@@ -39,7 +39,7 @@ pub struct Node {
 pub struct Snapshot {
     /// Window rectangle in screen space: (x, y, width, height).
     pub window: (i32, i32, i32, i32),
-    /// The visible stack pane name (list, detail, settings,...).
+    /// The visible stack pane name (list, detail, settings, ...).
     pub page: Option<String>,
     pub units: Vec<Node>,
 }
@@ -181,7 +181,7 @@ pub fn render(snapshot: &Snapshot) -> String {
             n.sensitive,
             n.focused,
             n.scrollable
-));
+        ));
     }
     out.push_str("]}");
     out

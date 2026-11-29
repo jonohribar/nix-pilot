@@ -65,7 +65,7 @@ def test_session_script_generation():
         dump_file="/tmp/dump.json",
         catalogue_path="/fake/cat.json",
         config_dir="/fake/config",
-)
+        )
     session.test_home = "/tmp/test-session"
     session.runtime_dir = "/tmp/test-session/runtime"
     session.data_dir = "/tmp/test-session/data"

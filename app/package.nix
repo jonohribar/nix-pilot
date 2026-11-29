@@ -1,5 +1,6 @@
 # The desktop client as a derivation, for the VM tests and for installing it
-# on a real system. The cargo build is the same one `nix-shell shell.nix` runs;
+# on a real system. The cargo build is the same one `nix-shell app/dev-shell.nix`
+# runs;
 # this only pins it so a test can depend on the result instead of a developer's
 # working tree.
 {
