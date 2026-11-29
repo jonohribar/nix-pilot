@@ -1,5 +1,10 @@
 # Development tools. Run `just tools` to list these.
 
+# List these commands with their explanations.
+[private]
+default:
+    @just --list
+
 # Start the clickable prototype, which shows the layout without the real app.
 prototype:
     @just --justfile ../justfile _cargo run --features devtools --bin proto

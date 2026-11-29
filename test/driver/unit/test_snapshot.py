@@ -11,7 +11,7 @@ from np_drive.snapshot import (
     Unit, Snapshot, parse_snapshot, load_snapshot,
     summarize, diff_snapshots, Summary, DiffResult,
     format_summary, format_diff,
-)
+    )
 
 FIXTURE_DIR = os.path.join(os.path.dirname(__file__))
 FIXTURE_SNAPSHOT = os.path.join(FIXTURE_DIR, "fixture_snapshot.json")

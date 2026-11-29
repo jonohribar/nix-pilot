@@ -52,7 +52,7 @@ class Session:
         dump_file: Optional[str] = None,
         skip_setup: bool = False,
         extra_env: Optional[Dict[str, str]] = None,
-):
+        ):
         self.app_binary = app_binary
         self.catalogue_path = catalogue_path
         self.skip_setup = skip_setup

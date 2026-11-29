@@ -1,5 +1,10 @@
 # The desktop app. Run `just app` to list these.
 
+# List these commands with their explanations.
+[private]
+default:
+    @just --list
+
 # Open a development shell with the Rust toolchain, GTK4 and libadwaita.
 shell:
     nix-shell ./dev-shell.nix

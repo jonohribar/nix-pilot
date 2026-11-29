@@ -192,7 +192,7 @@ def parse_snapshot(json_text: str) -> Snapshot:
             sensitive=u["sensitive"],
             focused=u["focused"],
             scrollable=u.get("scrollable", False),
-))
+            ))
 
     return Snapshot(
         window_x=window.get("x", 0),

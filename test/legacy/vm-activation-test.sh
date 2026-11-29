@@ -14,7 +14,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-TMP=$(mktemp -d /tmp/-XXXX)
+TMP=$(mktemp -d /tmp/nix-pilot-vm-XXXX)
 trap 'rm -rf "$TMP"' EXIT
 
 # candidate config: minimal system + one extra package (hello). Importing the

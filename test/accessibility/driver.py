@@ -43,7 +43,7 @@ class AtspiDriver:
             xvfb_display
             or os.environ.get("NIX_PILOT_A11Y_DISPLAY")
             or (":%d" % (100 + os.getpid() % 5000))
-)
+            )
         self.processes: List[subprocess.Popen] = []
         self.xvfb_proc: Optional[subprocess.Popen] = None
         self.session_proc: Optional[subprocess.Popen] = None  # dbus-run-session (wrapper)

@@ -9,7 +9,7 @@
 { pkgs ? (builtins.getFlake "nixpkgs").legacyPackages.x86_64-linux }:
 
 let
-  app = pkgs.callPackage../app/package.nix { };
+  app = pkgs.callPackage ../../app/package.nix { };
   drive = "${../driver}";
   python = pkgs.python3.withPackages (ps: [ ps.pygobject3 ps.dogtail ]);
   giLibs = with pkgs; [
@@ -78,7 +78,7 @@ pkgs.testers.nixosTest {
       "--config-dir /home/alice/cfg "
       "--skip-setup "
       "${scenario} 2>&1'"
-)
+    )
     print(out)
     assert "Scenario completed successfully" in out, out
   '';

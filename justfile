@@ -17,6 +17,13 @@ mod tools 'tools/justfile'
 # Catalogue research and experiments.
 mod experiments 'experiments/catalogue/justfile'
 
+# Delete everything generated: build outputs, screenshots, VM disks, bytecode.
+clean:
+    rm -rf _build _shots
+    find . -name __pycache__ -type d -not -path './.git/*' -prune -exec rm -rf {} +
+    @echo "deleted _build, _shots and Python bytecode"
+
+
 # Run cargo in app/, inside the development shell unless this shell already
 # has the toolkit: a plain cargo on PATH is not enough, because the GTK
 # development files are what the build actually needs.

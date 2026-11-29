@@ -28,7 +28,7 @@ let
   fixture = nixpkgs.lib.nixosSystem {
     modules = [
       fixtureBase
-      { imports = [../app/nixos-module/nix-pilot.nix ]; }
+      { imports = [../../app/nixos-module/nix-pilot.nix ]; }
     ];
   };
 
@@ -63,7 +63,7 @@ pkgs.testers.nixosTest {
   name = "nix-pilot-apply";
 
   nodes.machine = {
-    imports = [../app/nixos-module/nix-pilot.nix ];
+    imports = [../../app/nixos-module/nix-pilot.nix ];
     services.nix-pilot.enable = true;
     nix.settings.experimental-features = [ "nix-command" "flakes" ];
     # A desktop system has polkit, and the module's policy file is only linked
@@ -85,7 +85,7 @@ pkgs.testers.nixosTest {
     # config tree: a flake plus the module it imports.
     machine.succeed("install -d -o alice -g users /home/alice/nixos-config/nix-pilot")
     machine.succeed("cp ${fixtureFlake}/flake.nix /home/alice/nixos-config/flake.nix")
-    machine.succeed("cp ${../app/nixos-module/nix-pilot.nix} /home/alice/nixos-config/nix-pilot/module.nix")
+    machine.succeed("cp ${../../app/nixos-module/nix-pilot.nix} /home/alice/nixos-config/nix-pilot/module.nix")
     machine.succeed("chown -R alice:users /home/alice/nixos-config")
 
     # The polkit action the app needs must be installed by the module.

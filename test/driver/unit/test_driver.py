@@ -53,7 +53,7 @@ def test_session_init():
         catalogue_path="/fake/catalogue.json",
         config_dir="/fake/config",
         dump_file="/tmp/test-dump.json",
-)
+        )
     assert session.app_binary == "/fake/path/app"
     assert session.catalogue_path == "/fake/catalogue.json"
     assert session.config_dir == "/fake/config"

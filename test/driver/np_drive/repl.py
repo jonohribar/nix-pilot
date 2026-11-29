@@ -404,7 +404,7 @@ np-drive commands:
                 print("  AT-SPI click failed, trying xdotool fallback...")
                 success = click_unit(
                     self.state.driver, unit, use_fallback=True, display=display
-)
+                    )
         else:
             success = click_unit(None, unit, use_fallback=True, display=display)
 

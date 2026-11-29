@@ -32,7 +32,7 @@ def test_nav_settings(app_binary: str) -> bool:
         print(
             f"Found System button: role={settings_btn.get_role_name()}, "
             f"name='{settings_btn.get_name()}'"
-)
+            )
 
         if not driver.click(settings_btn):
             print("FAIL: Could not click System button")
